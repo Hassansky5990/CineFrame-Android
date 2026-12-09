@@ -1,0 +1,193 @@
+package com.cineframe.app.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * All TMDB reads the app needs, translated into the small model types above.
+ */
+class CatalogRepository(
+    private val client: TmdbClient,
+    private val settings: SettingsStore,
+) {
+
+    suspend fun trending(page: Int = 1): List<MediaItem> =
+        parseList(client.get("trending/all/week", mapOf("page" to "$page")).optJSONArray("results"))
+
+    suspend fun popularMovies(page: Int = 1): List<MediaItem> =
+        parseList(client.get("movie/popular", mapOf("page" to "$page")).optJSONArray("results"))
+
+    suspend fun popularTv(page: Int = 1): List<MediaItem> =
+        parseList(client.get("tv/popular", mapOf("page" to "$page")).optJSONArray("results"), defaultType = "tv")
+
+    suspend fun topRatedMovies(page: Int = 1): List<MediaItem> =
+        parseList(client.get("movie/top_rated", mapOf("page" to "$page")).optJSONArray("results"))
+
+    suspend fun topRatedTv(page: Int = 1): List<MediaItem> =
+        parseList(client.get("tv/top_rated", mapOf("page" to "$page")).optJSONArray("results"), defaultType = "tv")
+
+    suspend fun discover(mediaType: String, genreId: Int?, page: Int = 1): List<MediaItem> {
+        val params = mutableMapOf("page" to "$page", "sort_by" to "popularity.desc")
+        if (genreId != null) params["with_genres"] = "$genreId"
+        val path = if (mediaType == "tv") "discover/tv" else "discover/movie"
+        return parseList(client.get(path, params).optJSONArray("results"), defaultType = mediaType)
+    }
+
+    suspend fun search(query: String, page: Int = 1): List<MediaItem> =
+        parseList(
+            client.get(
+                "search/multi",
+                mapOf("query" to query, "page" to "$page", "include_adult" to "false"),
+            ).optJSONArray("results")
+        ).filter { it.mediaType == "movie" || it.mediaType == "tv" }
+
+    suspend fun genres(mediaType: String): List<Genre> {
+        val json = client.get("genre/$mediaType/list")
+        return json.optJSONArray("genres").mapObjects {
+            Genre(it.optInt("id"), it.optString("name"))
+        }
+    }
+
+    suspend fun detail(item: MediaItem): MediaDetail {
+        val type = if (item.isTv) "tv" else "movie"
+        val append = if (item.isTv) {
+            "aggregate_credits,videos,recommendations,content_ratings"
+        } else {
+            "credits,videos,recommendations,release_dates"
+        }
+        val json = client.get("$type/${item.id}", mapOf("append_to_response" to append))
+
+        val merged = item.copy(
+            title = json.optString("title").ifBlank { json.optString("name") }.ifBlank { item.title },
+            overview = json.optString("overview").ifBlank { item.overview },
+            posterPath = json.optStringOrNull("poster_path") ?: item.posterPath,
+            backdropPath = json.optStringOrNull("backdrop_path") ?: item.backdropPath,
+            voteAverage = json.optDouble("vote_average", item.voteAverage),
+            releaseDate = (json.optStringOrNull("release_date") ?: json.optStringOrNull("first_air_date")) ?: item.releaseDate,
+        )
+
+        val genres = json.optJSONArray("genres").mapObjects {
+            Genre(it.optInt("id"), it.optString("name"))
+        }
+
+        val cast = if (item.isTv) {
+            json.optJSONObject("aggregate_credits")?.optJSONArray("cast").mapObjects { c ->
+                CastMember(
+                    id = c.optInt("id"),
+                    name = c.optString("name"),
+                    character = c.optJSONArray("roles")?.optJSONObject(0)?.optString("character"),
+                    profilePath = c.optStringOrNull("profile_path"),
+                )
+            }
+        } else {
+            json.optJSONObject("credits")?.optJSONArray("cast").mapObjects { c ->
+                CastMember(
+                    id = c.optInt("id"),
+                    name = c.optString("name"),
+                    character = c.optStringOrNull("character"),
+                    profilePath = c.optStringOrNull("profile_path"),
+                )
+            }
+        }
+
+        val videos = json.optJSONObject("videos")?.optJSONArray("results").mapObjects { v ->
+            Video(v.optString("key"), v.optString("name"), v.optString("site"), v.optString("type"))
+        }
+
+        val recommendations = parseList(
+            json.optJSONObject("recommendations")?.optJSONArray("results")
+        ).filter { it.id != item.id }
+
+        val seasons = json.optJSONArray("seasons").mapObjects { s ->
+            Season(
+                number = s.optInt("season_number"),
+                name = s.optString("name"),
+                episodeCount = s.optInt("episode_count"),
+                posterPath = s.optStringOrNull("poster_path"),
+            )
+        }.filter { it.number > 0 }
+
+        val runtime = if (item.isTv) {
+            json.optJSONArray("episode_run_time")?.optInt(0)?.takeIf { it > 0 }
+        } else {
+            json.optInt("runtime").takeIf { it > 0 }
+        }
+
+        return MediaDetail(
+            item = merged,
+            genres = genres,
+            tagline = json.optStringOrNull("tagline"),
+            runtime = runtime,
+            status = json.optStringOrNull("status"),
+            seasons = seasons,
+            cast = cast.take(18),
+            videos = videos,
+            recommendations = recommendations.take(12),
+        )
+    }
+
+    suspend fun episodes(tvId: Int, season: Int): List<Episode> {
+        val json = client.get("tv/$tvId/season/$season")
+        return json.optJSONArray("episodes").mapObjects { e ->
+            Episode(
+                number = e.optInt("episode_number"),
+                name = e.optString("name"),
+                overview = e.optString("overview"),
+                stillPath = e.optStringOrNull("still_path"),
+                runtime = e.optInt("runtime").takeIf { it > 0 },
+                airDate = e.optStringOrNull("air_date"),
+                voteAverage = e.optDouble("vote_average"),
+            )
+        }
+    }
+
+    fun posterUrl(path: String?, size: PosterSize = PosterSize.MEDIUM): String? = path?.let {
+        "${IMAGE_BASE}/${if (settings.dataSaver) size.saver else size.full}$it"
+    }
+
+    fun backdropUrl(path: String?, size: String = "w780"): String? =
+        path?.let { "$IMAGE_BASE/$size$it" }
+
+    fun profileUrl(path: String?): String? = path?.let { "$IMAGE_BASE/w185$it" }
+
+    fun stillUrl(path: String?): String? = path?.let { "$IMAGE_BASE/w300$it" }
+
+    enum class PosterSize(val full: String, val saver: String) {
+        MEDIUM("w342", "w185"),
+        LARGE("w500", "w342"),
+    }
+
+    private fun parseList(array: JSONArray?, defaultType: String = "movie"): List<MediaItem> = array.mapObjects { o ->
+        val type = o.optString("media_type").ifBlank { defaultType }
+        MediaItem(
+            id = o.optInt("id"),
+            mediaType = type,
+            title = o.optString("title").ifBlank { o.optString("name") },
+            overview = o.optString("overview"),
+            posterPath = o.optStringOrNull("poster_path"),
+            backdropPath = o.optStringOrNull("backdrop_path"),
+            voteAverage = o.optDouble("vote_average", 0.0),
+            releaseDate = o.optStringOrNull("release_date") ?: o.optStringOrNull("first_air_date"),
+            genreIds = o.optJSONArray("genre_ids").toIntList(),
+            popularity = o.optDouble("popularity", 0.0),
+        )
+    }.filter { it.id != 0 && it.mediaType != "person" && it.title.isNotBlank() }
+
+    private companion object {
+        const val IMAGE_BASE = "https://image.tmdb.org/t/p"
+    }
+}
+
+private fun JSONArray?.toIntList(): List<Int> {
+    if (this == null) return emptyList()
+    return (0 until length()).map { optInt(it) }
+}
+
+private inline fun <T> JSONArray?.mapObjects(transform: (JSONObject) -> T): List<T> {
+    if (this == null) return emptyList()
+    val out = ArrayList<T>(length())
+    for (i in 0 until length()) {
+        optJSONObject(i)?.let { out.add(transform(it)) }
+    }
+    return out
+}

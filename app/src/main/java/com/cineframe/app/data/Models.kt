@@ -1,0 +1,120 @@
+package com.cineframe.app.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class MediaItem(
+    val id: Int,
+    val mediaType: String,          // "movie" | "tv" | "person"
+    val title: String,
+    val overview: String = "",
+    val posterPath: String? = null,
+    val backdropPath: String? = null,
+    val voteAverage: Double = 0.0,
+    val releaseDate: String? = null,
+    val genreIds: List<Int> = emptyList(),
+    val popularity: Double = 0.0,
+) {
+    val year: String? get() = releaseDate?.take(4)?.takeIf { it.length == 4 && it != "0000" }
+    val isTv: Boolean get() = mediaType == "tv"
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("mediaType", mediaType)
+        put("title", title)
+        put("overview", overview)
+        put("posterPath", posterPath ?: JSONObject.NULL)
+        put("backdropPath", backdropPath ?: JSONObject.NULL)
+        put("voteAverage", voteAverage)
+        put("releaseDate", releaseDate ?: JSONObject.NULL)
+        put("popularity", popularity)
+        put("genreIds", JSONArray(genreIds))
+    }
+
+    companion object {
+        fun fromJson(o: JSONObject): MediaItem = MediaItem(
+            id = o.optInt("id"),
+            mediaType = o.optString("mediaType", "movie"),
+            title = o.optString("title"),
+            overview = o.optString("overview"),
+            posterPath = o.optStringOrNull("posterPath"),
+            backdropPath = o.optStringOrNull("backdropPath"),
+            voteAverage = o.optDouble("voteAverage", 0.0),
+            releaseDate = o.optStringOrNull("releaseDate"),
+            popularity = o.optDouble("popularity", 0.0),
+        )
+    }
+}
+
+data class Genre(val id: Int, val name: String)
+
+data class CastMember(
+    val id: Int,
+    val name: String,
+    val character: String?,
+    val profilePath: String?,
+)
+
+data class Video(val key: String, val name: String, val site: String, val type: String)
+
+data class Season(val number: Int, val name: String, val episodeCount: Int, val posterPath: String?)
+
+data class Episode(
+    val number: Int,
+    val name: String,
+    val overview: String,
+    val stillPath: String?,
+    val runtime: Int?,
+    val airDate: String?,
+    val voteAverage: Double,
+)
+
+data class MediaDetail(
+    val item: MediaItem,
+    val genres: List<Genre> = emptyList(),
+    val tagline: String? = null,
+    val runtime: Int? = null,
+    val status: String? = null,
+    val seasons: List<Season> = emptyList(),
+    val cast: List<CastMember> = emptyList(),
+    val videos: List<Video> = emptyList(),
+    val recommendations: List<MediaItem> = emptyList(),
+) {
+    val trailer: Video? get() = videos.firstOrNull { it.site == "YouTube" && it.type == "Trailer" }
+        ?: videos.firstOrNull { it.site == "YouTube" }
+}
+
+data class HistoryEntry(
+    val item: MediaItem,
+    val season: Int = 1,
+    val episode: Int = 0,
+    val progressSeconds: Int = 0,
+    val durationSeconds: Int = 0,
+    val updatedAt: Long = System.currentTimeMillis(),
+) {
+    val progressFraction: Float
+        get() = if (durationSeconds > 0) (progressSeconds.toFloat() / durationSeconds).coerceIn(0f, 1f) else 0f
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("item", item.toJson())
+        put("season", season)
+        put("episode", episode)
+        put("progressSeconds", progressSeconds)
+        put("durationSeconds", durationSeconds)
+        put("updatedAt", updatedAt)
+    }
+
+    companion object {
+        fun fromJson(o: JSONObject) = HistoryEntry(
+            item = MediaItem.fromJson(o.getJSONObject("item")),
+            season = o.optInt("season", 1),
+            episode = o.optInt("episode", 0),
+            progressSeconds = o.optInt("progressSeconds", 0),
+            durationSeconds = o.optInt("durationSeconds", 0),
+            updatedAt = o.optLong("updatedAt", 0L),
+        )
+    }
+}
+
+internal fun JSONObject.optStringOrNull(key: String): String? =
+    if (isNull(key)) null else optString(key).takeIf { it.isNotBlank() && it != "null" }

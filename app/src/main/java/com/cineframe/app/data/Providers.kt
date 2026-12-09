@@ -1,0 +1,147 @@
+package com.cineframe.app.data
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+data class ProbeResult(val provider: String, val reachable: Boolean, val latencyMs: Long, val status: Int?)
+
+/**
+ * The stream ladder. Every provider takes a TMDB id, so no scraping or
+ * resolving happens on the device - the embed service owns playback. The
+ * ladder exists because these domains come and go; when one stops answering
+ * the player moves to the next.
+ */
+data class StreamProvider(
+    val id: String,
+    val label: String,
+    val supportsResume: Boolean = false,
+    val build: (item: MediaItem, season: Int, episode: Int, resumeSeconds: Int) -> String,
+)
+
+object Providers {
+
+    private val all: List<StreamProvider> = listOf(
+        StreamProvider("vidzee", "VidZee") { item, s, e, _ ->
+            if (item.isTv) "https://player.vidzee.wtf/embed/tv/${item.id}/$s/$e"
+            else "https://player.vidzee.wtf/embed/movie/${item.id}"
+        },
+        StreamProvider("vixsrc", "VixSrc") { item, s, e, _ ->
+            if (item.isTv) "https://vixsrc.to/tv/${item.id}/$s/$e"
+            else "https://vixsrc.to/movie/${item.id}"
+        },
+        StreamProvider("vidlink", "VidLink", supportsResume = true) { item, s, e, resume ->
+            val base = if (item.isTv) "https://vidlink.pro/tv/${item.id}/$s/$e"
+            else "https://vidlink.pro/movie/${item.id}"
+            buildUrl(base) {
+                if (resume > 15) append("startAt", "$resume")
+                append("autoplay", "true")
+            }
+        },
+        StreamProvider("vidnest", "VidNest", supportsResume = true) { item, s, e, resume ->
+            val base = if (item.isTv) "https://vidnest.fun/tv/${item.id}/$s/$e"
+            else "https://vidnest.fun/movie/${item.id}"
+            buildUrl(base) { if (resume > 15) append("startAt", "$resume") }
+        },
+        StreamProvider("vidsrcto", "VidSrc") { item, s, e, _ ->
+            if (item.isTv) "https://vidsrc.to/embed/tv/${item.id}/$s/$e"
+            else "https://vidsrc.to/embed/movie/${item.id}"
+        },
+        StreamProvider("vidsrcsu", "VidSrc.su") { item, s, e, _ ->
+            if (item.isTv) "https://vidsrc.su/embed/tv/${item.id}/$s/$e"
+            else "https://vidsrc.su/embed/movie/${item.id}"
+        },
+        StreamProvider("vidfast", "VidFast", supportsResume = true) { item, s, e, resume ->
+            val base = if (item.isTv) "https://vidfast.vc/tv/${item.id}/$s/$e"
+            else "https://vidfast.vc/movie/${item.id}"
+            buildUrl(base) {
+                if (resume > 15) append("startAt", "$resume")
+                append("autoPlay", "true")
+            }
+        },
+        StreamProvider("embedheaven", "EmbedHeaven") { item, s, e, _ ->
+            val base = if (item.isTv) "https://player.embedheaven.st/tv/${item.id}/$s/$e"
+            else "https://player.embedheaven.st/movie/${item.id}"
+            buildUrl(base) {
+                append("autoplay", "1")
+                append("color", "E50914")
+                append("showServersTab", "0")
+                if (item.isTv) append("nextEpisode", "1")
+            }
+        },
+        StreamProvider("2embedcc", "2Embed.cc") { item, s, e, _ ->
+            if (item.isTv) "https://www.2embed.cc/embedtv/${item.id}&s=$s&e=$e"
+            else "https://www.2embed.cc/embed/${item.id}"
+        },
+        StreamProvider("vidrift", "VidRift") { item, s, e, _ ->
+            val base = if (item.isTv) "https://embed.vidrift.net/embed/tv/${item.id}/$s/$e"
+            else "https://embed.vidrift.net/embed/movie/${item.id}"
+            buildUrl(base) {
+                append("title", item.title)
+                append("brand", "CineFrame")
+                append("brandColor", "e50914")
+                append("fs", "parent")
+                append("hide", "progress,play,volume,time,fullscreen")
+            }
+        },
+        StreamProvider("2embedskin", "2Embed.skin") { item, s, e, _ ->
+            if (item.isTv) "https://www.2embed.skin/embedtv/${item.id}&s=$s&e=$e"
+            else "https://www.2embed.skin/embed/${item.id}"
+        },
+        StreamProvider("multiembed", "MultiEmbed") { item, s, e, _ ->
+            if (item.isTv) "https://multiembed.mov/?video_id=${item.id}&tmdb=1&s=$s&e=$e"
+            else "https://multiembed.mov/?video_id=${item.id}&tmdb=1"
+        },
+    )
+
+    val defaultOrder: List<String> = all.map { it.id }
+
+    fun byId(id: String): StreamProvider = all.firstOrNull { it.id == id } ?: all.first()
+
+    fun allProviders(): List<StreamProvider> = all
+
+    fun ordered(stats: (String) -> ProviderStat): List<StreamProvider> =
+        all.sortedWith(
+            compareByDescending<StreamProvider> { stats(it.id).consecutiveBad == 0 }
+                .thenBy { stats(it.id).lastLatencyMs.takeIf { ms -> ms > 0 } ?: Long.MAX_VALUE }
+                .thenBy { all.indexOf(it) }
+        )
+
+    fun build(providerId: String, item: MediaItem, season: Int, episode: Int, resumeSeconds: Int): String =
+        byId(providerId).build(item, season.coerceAtLeast(1), episode.coerceAtLeast(1), resumeSeconds)
+
+    suspend fun probe(provider: StreamProvider, item: MediaItem, season: Int, episode: Int): ProbeResult =
+        withContext(Dispatchers.IO) {
+            val url = provider.build(item, season, episode, 0)
+            val started = System.currentTimeMillis()
+            var conn: HttpURLConnection? = null
+            try {
+                conn = URL(url).openConnection() as HttpURLConnection
+                conn.instanceFollowRedirects = true
+                conn.connectTimeout = 7_000
+                conn.readTimeout = 7_000
+                conn.requestMethod = "GET"
+                conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) CineFrame")
+                val code = conn.responseCode
+                val ms = System.currentTimeMillis() - started
+                ProbeResult(provider.id, code in 200..399, ms, code)
+            } catch (e: Exception) {
+                ProbeResult(provider.id, false, System.currentTimeMillis() - started, null)
+            } finally {
+                conn?.disconnect()
+            }
+        }
+
+    private inline fun buildUrl(base: String, block: StringBuilder.() -> Unit): String {
+        val params = StringBuilder()
+        params.block()
+        return if (params.isEmpty()) base else "$base?$params"
+    }
+
+    private fun StringBuilder.append(key: String, value: String) {
+        if (isNotEmpty()) append('&')
+        append(key).append('=').append(URLEncoder.encode(value, "UTF-8"))
+    }
+}
