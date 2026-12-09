@@ -1,2 +1,3 @@
-# CineFrame-Android
-Native Android client for CineFrame - movies, series, watchlist and a multi-server player.
+# CineFrame for Android
+
+Native Kotlin + Compose client for movies, series and anime.
