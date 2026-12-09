@@ -1,0 +1,95 @@
+package com.cineframe.app.ui.home
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.cineframe.app.data.CatalogRepository
+import com.cineframe.app.data.HistoryEntry
+import com.cineframe.app.data.LibraryStore
+import com.cineframe.app.data.MediaItem
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class Shelf(val title: String, val items: List<MediaItem>)
+
+data class HomeState(
+    val loading: Boolean = true,
+    val error: String? = null,
+    val hero: List<MediaItem> = emptyList(),
+    val shelves: List<Shelf> = emptyList(),
+    val continueWatching: List<HistoryEntry> = emptyList(),
+    val becauseTitle: String? = null,
+    val because: List<MediaItem> = emptyList(),
+    val watchlistCount: Int = 0,
+)
+
+class HomeViewModel(
+    private val catalog: CatalogRepository,
+    private val library: LibraryStore,
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(HomeState())
+    val state: StateFlow<HomeState> = _state
+
+    init {
+        load()
+        viewModelScope.launch {
+            library.history.collect { history ->
+                _state.update { it.copy(continueWatching = history.take(12)) }
+            }
+        }
+        viewModelScope.launch {
+            library.watchlist.collect { list ->
+                _state.update { it.copy(watchlistCount = list.size) }
+            }
+        }
+    }
+
+    fun load() {
+        _state.update { it.copy(loading = it.hero.isEmpty(), error = null) }
+        viewModelScope.launch {
+            try {
+                val trending = async { catalog.trending() }
+                val movies = async { catalog.popularMovies() }
+                val tv = async { catalog.popularTv() }
+                val topRated = async { catalog.topRatedMovies() }
+
+                val trendingItems = trending.await()
+                val shelves = listOfNotNull(
+                    Shelf("Trending this week", trendingItems).takeIf { it.items.isNotEmpty() },
+                    Shelf("Popular movies", movies.await()).takeIf { it.items.isNotEmpty() },
+                    Shelf("Series everyone's watching", tv.await()).takeIf { it.items.isNotEmpty() },
+                    Shelf("Top rated films", topRated.await()).takeIf { it.items.isNotEmpty() },
+                )
+                _state.update {
+                    it.copy(
+                        loading = false,
+                        hero = trendingItems.filter { h -> !h.backdropPath.isNullOrBlank() }.take(5),
+                        shelves = shelves,
+                    )
+                }
+                loadBecauseYouWatched()
+            } catch (e: Exception) {
+                _state.update { it.copy(loading = false, error = e.message ?: "Couldn't load the catalog.") }
+            }
+        }
+    }
+
+    private suspend fun loadBecauseYouWatched() {
+        val anchor = library.history.value.firstOrNull() ?: return
+        runCatching {
+            val detail = catalog.detail(anchor.item)
+            if (detail.recommendations.isNotEmpty()) {
+                _state.update {
+                    it.copy(becauseTitle = anchor.item.title, because = detail.recommendations)
+                }
+            }
+        }
+    }
+
+    fun dismissContinueWatching(entry: HistoryEntry) {
+        library.removeHistory(entry.item.id, entry.item.mediaType)
+    }
+}

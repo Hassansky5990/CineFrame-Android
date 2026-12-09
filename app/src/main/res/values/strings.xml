@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CineFrame</string>
+    <string name="shortcut_search">Search</string>
+    <string name="shortcut_search_long">Search movies and series</string>
+    <string name="shortcut_library">Library</string>
+    <string name="shortcut_library_long">Open your watchlist</string>
+</resources>
