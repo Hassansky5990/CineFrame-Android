@@ -80,7 +80,7 @@ fun RatingPill(score: Double, modifier: Modifier = Modifier) {
             modifier = Modifier.size(13.dp),
         )
         Text(
-            text = String.format("%.1f", score),
+            text = String.format(java.util.Locale.US, "%.1f", score),
             color = Gold,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,

@@ -524,7 +524,7 @@ private fun EpisodeRow(
                 }
                 if (episode.voteAverage > 0) {
                     Text(
-                        "★ ${"%.1f".format(episode.voteAverage)}",
+                        "★ ${String.format(java.util.Locale.US, "%.1f", episode.voteAverage)}",
                         color = Gold,
                         style = MaterialTheme.typography.labelMedium,
                     )
