@@ -1,6 +1,7 @@
 package com.cineframe.app.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,7 +59,8 @@ fun MediaCard(
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
                 .clip(shape)
-                .background(SurfaceHigh),
+                .background(SurfaceHigh)
+                .border(1.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.08f), shape),
         ) {
             if (!loaded) ShimmerBox(Modifier.fillMaxSize(), corner = 14)
             AsyncImage(

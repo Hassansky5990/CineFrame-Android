@@ -80,6 +80,7 @@ data class MediaDetail(
     val runtime: Int? = null,
     val status: String? = null,
     val seasons: List<Season> = emptyList(),
+    val nextEpisode: NextEpisode? = null,
     val cast: List<CastMember> = emptyList(),
     val videos: List<Video> = emptyList(),
     val recommendations: List<MediaItem> = emptyList(),
@@ -92,6 +93,7 @@ data class HistoryEntry(
     val item: MediaItem,
     val season: Int = 1,
     val episode: Int = 0,
+    val episodeTitle: String? = null,
     val progressSeconds: Int = 0,
     val durationSeconds: Int = 0,
     val updatedAt: Long = System.currentTimeMillis(),
@@ -103,6 +105,7 @@ data class HistoryEntry(
         put("item", item.toJson())
         put("season", season)
         put("episode", episode)
+        put("episodeTitle", episodeTitle ?: JSONObject.NULL)
         put("progressSeconds", progressSeconds)
         put("durationSeconds", durationSeconds)
         put("updatedAt", updatedAt)
@@ -113,12 +116,31 @@ data class HistoryEntry(
             item = MediaItem.fromJson(o.getJSONObject("item")),
             season = o.optInt("season", 1),
             episode = o.optInt("episode", 0),
+            episodeTitle = o.optStringOrNull("episodeTitle"),
             progressSeconds = o.optInt("progressSeconds", 0),
             durationSeconds = o.optInt("durationSeconds", 0),
             updatedAt = o.optLong("updatedAt", 0L),
         )
     }
 }
+
+data class NextEpisode(
+    val season: Int,
+    val episode: Int,
+    val airDate: String?,
+    val name: String?,
+)
+
+data class PersonDetail(
+    val id: Int,
+    val name: String,
+    val profilePath: String?,
+    val knownFor: String?,
+    val birthday: String?,
+    val placeOfBirth: String?,
+    val biography: String,
+    val filmography: List<MediaItem> = emptyList(),
+)
 
 internal fun JSONObject.optStringOrNull(key: String): String? =
     if (isNull(key)) null else optString(key).takeIf { it.isNotBlank() && it != "null" }

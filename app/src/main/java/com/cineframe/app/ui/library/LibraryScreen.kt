@@ -84,13 +84,14 @@ fun LibraryScreen(
 
         Row(
             Modifier
+                .fillMaxWidth()
                 .padding(horizontal = 20.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(SurfaceHigh)
                 .padding(4.dp)
         ) {
-            Segment("Watchlist", state.watchlist.size, tab == 0) { tab = 0 }
-            Segment("Continue watching", state.history.size, tab == 1) { tab = 1 }
+            Segment("Watchlist", state.watchlist.size, tab == 0, Modifier.weight(1f)) { tab = 0 }
+            Segment("Continue watching", state.history.size, tab == 1, Modifier.weight(1f)) { tab = 1 }
         }
 
         Spacer(Modifier.height(16.dp))
@@ -101,12 +102,20 @@ fun LibraryScreen(
                     title = "Your watchlist is empty",
                     message = "Tap the bookmark on any title and it lands here, ready for later.",
                     icon = {
-                        Icon(
-                            Icons.Rounded.BookmarkBorder,
-                            contentDescription = null,
-                            tint = TextMuted,
-                            modifier = Modifier.size(40.dp),
-                        )
+                        Box(
+                            Modifier
+                                .size(76.dp)
+                                .clip(CircleShape)
+                                .background(SurfaceHigh),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Rounded.BookmarkBorder,
+                                contentDescription = null,
+                                tint = TextMuted,
+                                modifier = Modifier.size(34.dp),
+                            )
+                        }
                     },
                 )
             } else {
@@ -134,12 +143,20 @@ fun LibraryScreen(
                     title = "Nothing watched yet",
                     message = "Titles you play show up here with your progress, so you can jump back in.",
                     icon = {
-                        Icon(
-                            Icons.Rounded.History,
-                            contentDescription = null,
-                            tint = TextMuted,
-                            modifier = Modifier.size(40.dp),
-                        )
+                        Box(
+                            Modifier
+                                .size(76.dp)
+                                .clip(CircleShape)
+                                .background(SurfaceHigh),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Rounded.History,
+                                contentDescription = null,
+                                tint = TextMuted,
+                                modifier = Modifier.size(34.dp),
+                            )
+                        }
                     },
                 )
             } else {
@@ -162,13 +179,14 @@ fun LibraryScreen(
 }
 
 @Composable
-private fun Segment(label: String, count: Int, selected: Boolean, onClick: () -> Unit) {
+private fun Segment(label: String, count: Int, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        Modifier
+        modifier
             .clip(RoundedCornerShape(11.dp))
             .background(if (selected) Color.White else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             if (count > 0) "$label · $count" else label,

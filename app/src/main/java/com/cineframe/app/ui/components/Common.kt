@@ -139,12 +139,20 @@ fun EmptyState(
             .padding(horizontal = 40.dp, vertical = 56.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        icon?.invoke() ?: Icon(
-            Icons.Rounded.LocalMovies,
-            contentDescription = null,
-            tint = TextFaint,
-            modifier = Modifier.size(40.dp),
-        )
+        icon?.invoke() ?: Box(
+            Modifier
+                .size(76.dp)
+                .clip(CircleShape)
+                .background(SurfaceHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Rounded.LocalMovies,
+                contentDescription = null,
+                tint = TextFaint,
+                modifier = Modifier.size(34.dp),
+            )
+        }
         Spacer(Modifier.height(16.dp))
         Text(title, style = MaterialTheme.typography.titleMedium, color = TextPrimary, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))

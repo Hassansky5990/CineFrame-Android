@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 
 data class SettingsState(
     val apiKey: String = "",
+    val hasKey: Boolean = false,
     val apiBaseUrl: String = "",
     val dataSaver: Boolean = false,
     val autoplayNext: Boolean = true,
@@ -28,6 +29,7 @@ class SettingsViewModel(
     private val _state = MutableStateFlow(
         SettingsState(
             apiKey = settings.apiKey,
+            hasKey = settings.apiKey.isNotBlank(),
             apiBaseUrl = settings.apiBaseUrl,
             dataSaver = settings.dataSaver,
             autoplayNext = settings.autoplayNext,
@@ -51,7 +53,7 @@ class SettingsViewModel(
 
     fun saveApiKey() {
         settings.apiKey = _state.value.apiKey
-        _state.update { it.copy(savedFlash = true) }
+        _state.update { it.copy(savedFlash = true, hasKey = settings.apiKey.isNotBlank()) }
         viewModelScope.launch {
             kotlinx.coroutines.delay(1_500)
             _state.update { it.copy(savedFlash = false) }

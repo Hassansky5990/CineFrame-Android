@@ -37,6 +37,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,10 +49,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
 import com.cineframe.app.data.Episode
 import com.cineframe.app.data.MediaDetail
 import com.cineframe.app.data.MediaItem
@@ -350,31 +356,52 @@ private fun DetailContent(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     items(detail.cast) { member ->
+                        var avatarLoaded by remember(member.id, member.profilePath) { mutableStateOf(false) }
+                        val initials = member.name.split(" ").filter { it.isNotBlank() }
+                            .take(2).joinToString("") { it.first().uppercaseChar().toString() }
                         Column(Modifier.width(72.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            AsyncImage(
-                                model = profileUrl(member.profilePath),
-                                contentDescription = member.name,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
+                            Box(
+                                Modifier
                                     .size(64.dp)
                                     .clip(CircleShape)
                                     .background(SurfaceHigh),
-                            )
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (!avatarLoaded) {
+                                    Text(
+                                        initials,
+                                        color = TextMuted,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                                AsyncImage(
+                                    model = profileUrl(member.profilePath),
+                                    contentDescription = member.name,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                    onState = { state ->
+                                        if (state is AsyncImagePainter.State.Success) avatarLoaded = true
+                                    },
+                                )
+                            }
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 member.name,
                                 color = TextPrimary,
                                 style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
                             )
                             member.character?.takeIf { it.isNotBlank() }?.let {
                                 Text(
                                     it,
                                     color = TextMuted,
                                     fontSize = 10.sp,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
                                 )
                             }
                         }

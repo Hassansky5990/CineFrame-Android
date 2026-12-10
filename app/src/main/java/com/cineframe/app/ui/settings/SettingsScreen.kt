@@ -50,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -96,6 +97,7 @@ fun SettingsScreen(
             modifier = Modifier.padding(start = 20.dp, top = 8.dp, bottom = 18.dp),
         )
 
+        if (!state.hasKey) {
         Group("TMDB access") {
             Text(
                 "CineFrame reads its catalog from TMDB. Paste your API key (v3) or a read access token and it stays on this device.",
@@ -155,6 +157,7 @@ fun SettingsScreen(
                 onBaseUrlChange = onBaseUrlChange,
                 onSaveBaseUrl = onSaveBaseUrl,
             )
+        }
         }
 
         Group("Playback") {
@@ -263,7 +266,7 @@ private fun AdvancedSection(
                 tint = TextMuted,
                 modifier = Modifier
                     .size(18.dp)
-                    .then(Modifier),
+                    .graphicsLayer { rotationZ = if (open) 180f else 0f },
             )
         }
         AnimatedVisibility(visible = open) {
