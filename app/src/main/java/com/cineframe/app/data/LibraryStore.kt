@@ -62,11 +62,12 @@ class LibraryStore(context: Context) {
     fun historyFor(id: Int, mediaType: String): HistoryEntry? =
         _history.value.firstOrNull { it.item.id == id && it.item.mediaType == mediaType }
 
-    fun recordHistory(item: MediaItem, season: Int, episode: Int, progressSeconds: Int = 0, durationSeconds: Int = 0) {
+    fun recordHistory(item: MediaItem, season: Int, episode: Int, progressSeconds: Int = 0, durationSeconds: Int = 0, episodeTitle: String? = null) {
         val entry = HistoryEntry(
             item = item,
             season = season,
             episode = episode,
+            episodeTitle = episodeTitle,
             progressSeconds = progressSeconds,
             durationSeconds = durationSeconds,
             updatedAt = System.currentTimeMillis(),
@@ -90,6 +91,17 @@ class LibraryStore(context: Context) {
             updatedAt = System.currentTimeMillis(),
         )
         val next = listOf(updated) + current.filterIndexed { i, _ -> i != idx }
+        _history.value = next
+        saveHistory(next)
+    }
+
+    fun setEpisodeTitle(id: Int, mediaType: String, season: Int, episode: Int, title: String?) {
+        val current = _history.value
+        val idx = current.indexOfFirst { it.item.id == id && it.item.mediaType == mediaType }
+        if (idx < 0) return
+        val old = current[idx]
+        if (old.season != season || old.episode != episode || old.episodeTitle == title) return
+        val next = current.toMutableList().also { it[idx] = old.copy(episodeTitle = title) }
         _history.value = next
         saveHistory(next)
     }

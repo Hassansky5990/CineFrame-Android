@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -63,6 +64,7 @@ fun SearchScreen(
     posterUrl: (String?) -> String?,
     onQueryChange: (String) -> Unit,
     onSubmit: () -> Unit,
+    onTypeFilter: (String) -> Unit,
     onUseRecent: (String) -> Unit,
     onClearRecent: () -> Unit,
     onLoadMore: () -> Unit,
@@ -79,6 +81,12 @@ fun SearchScreen(
     }
     LaunchedEffect(nearEnd, state.results.size) {
         if (nearEnd) onLoadMore()
+    }
+
+    val displayed = when (state.typeFilter) {
+        "movie" -> state.results.filter { !it.isTv }
+        "tv" -> state.results.filter { it.isTv }
+        else -> state.results
     }
 
     Column(
@@ -128,6 +136,17 @@ fun SearchScreen(
             ),
         )
 
+        if (state.results.isNotEmpty()) {
+            Row(
+                Modifier.padding(start = 16.dp, top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilterChip("All", state.typeFilter == "all") { onTypeFilter("all") }
+                FilterChip("Movies", state.typeFilter == "movie") { onTypeFilter("movie") }
+                FilterChip("Series", state.typeFilter == "tv") { onTypeFilter("tv") }
+            }
+        }
+
         when {
             state.loading -> {
                 Spacer(Modifier.height(18.dp))
@@ -135,6 +154,11 @@ fun SearchScreen(
             }
 
             state.error != null -> ErrorState(state.error, onRetry = onSubmit)
+
+            state.results.isNotEmpty() && displayed.isEmpty() -> EmptyState(
+                title = "Nothing of this type",
+                message = "No ${if (state.typeFilter == "tv") "series" else "movies"} in these results. Try “All”.",
+            )
 
             state.results.isEmpty() && state.submitted -> EmptyState(
                 title = "No matches",
@@ -212,7 +236,7 @@ fun SearchScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    items(state.results, key = { "${it.mediaType}-${it.id}" }) { item ->
+                    items(displayed, key = { "${it.mediaType}-${it.id}" }) { item ->
                         MediaCard(item = item, posterUrl = posterUrl(item.posterPath), onClick = { onOpenDetail(item) })
                     }
                     if (state.loadingMore) {
@@ -228,5 +252,23 @@ fun SearchScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .clip(CircleShape)
+            .background(if (selected) Color.White else SurfaceHigh)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp)
+    ) {
+        Text(
+            label,
+            color = if (selected) Black else TextMuted,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+        )
     }
 }

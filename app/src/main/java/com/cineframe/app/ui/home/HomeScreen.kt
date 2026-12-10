@@ -37,6 +37,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -75,6 +76,7 @@ fun HomeScreen(
     posterUrl: (String?) -> String?,
     backdropUrl: (String?) -> String?,
     onOpenDetail: (MediaItem) -> Unit,
+    onSeeAll: (String) -> Unit,
     onPlay: (MediaItem) -> Unit,
     onResume: (HistoryEntry) -> Unit,
     onOpenSettings: () -> Unit,
@@ -134,9 +136,44 @@ fun HomeScreen(
                 }
             }
 
+            if (state.newEpisodes.isNotEmpty()) {
+                item {
+                    SectionHeader("New episodes", subtitle = "Fresh out")
+                }
+                item {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(state.newEpisodes, key = { "ne-${it.item.id}-${it.season}-${it.episode}" }) { newEp ->
+                            val entry = HistoryEntry(
+                                item = newEp.item,
+                                season = newEp.season,
+                                episode = newEp.episode,
+                                episodeTitle = newEp.title,
+                            )
+                            ContinueCard(
+                                entry = entry,
+                                posterUrl = posterUrl(entry.item.posterPath),
+                                onClick = { onResume(entry) },
+                            )
+                        }
+                    }
+                }
+            }
+
             state.shelves.forEach { shelf ->
                 item {
-                    SectionHeader(shelf.title)
+                    SectionHeader(
+                        shelf.title,
+                        action = shelf.route?.let { route ->
+                            @Composable {
+                                TextButton(onClick = { onSeeAll(route) }) {
+                                    Text("See all", color = TextMuted)
+                                }
+                            }
+                        },
+                    )
                 }
                 item {
                     LazyRow(
@@ -177,6 +214,7 @@ fun HomeScreen(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun HeroCarousel(
     items: List<MediaItem>,
@@ -185,153 +223,162 @@ private fun HeroCarousel(
     onPlay: (MediaItem) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    var index by remember(items) { mutableIntStateOf(0) }
+    if (items.isEmpty()) return
+    val pagerState = androidx.compose.foundation.pager.rememberPagerState(initialPage = 0) { items.size }
     LaunchedEffect(items) {
         if (items.size > 1) {
             while (true) {
                 delay(9_000)
-                index = (index + 1) % items.size
+                if (!pagerState.isScrollInProgress) {
+                    pagerState.animateScrollToPage((pagerState.currentPage + 1) % items.size)
+                }
             }
         }
     }
-    val current = items[index % items.size]
 
     Box(
         Modifier
             .fillMaxWidth()
             .height(540.dp)
     ) {
-        AnimatedContent(
-            targetState = current,
-            transitionSpec = { fadeIn(tween(700)) togetherWith fadeOut(tween(450)) },
-            label = "hero",
-        ) { item ->
-            AsyncImage(
-                model = backdropUrl(item.backdropPath),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
+        androidx.compose.foundation.pager.HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize(),
+        ) { page ->
+            val current = items[page]
+            Box(Modifier.fillMaxSize()) {
+                AsyncImage(
+                    model = backdropUrl(current.backdropPath),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Black.copy(alpha = 0.15f),
+                                0.45f to Black.copy(alpha = 0.2f),
+                                0.72f to Black.copy(alpha = 0.86f),
+                                1f to Black,
+                            )
+                        )
+                )
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.horizontalGradient(
+                                0f to Black.copy(alpha = 0.72f),
+                                0.6f to Color.Transparent,
+                            )
+                        )
+                )
+                Column(
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 36.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Red)
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                "FEATURED",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 1.sp,
+                                color = Color.White,
+                            )
+                        }
+                        Text(
+                            if (current.isTv) "SERIES" else "MOVIE",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp,
+                            color = TextMuted,
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        current.title,
+                        style = MaterialTheme.typography.displayMedium,
+                        color = TextPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        current.year?.let {
+                            Text(it, color = TextMuted, style = MaterialTheme.typography.labelLarge)
+                        }
+                        RatingPill(current.voteAverage)
+                        Text(
+                            if (current.isTv) "Series" else "Movie",
+                            color = TextMuted,
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                    if (current.overview.isNotBlank()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            current.overview,
+                            color = TextPrimary.copy(alpha = 0.78f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.height(18.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = { onPlay(current) },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Black),
+                            shape = RoundedCornerShape(50),
+                            contentPadding = PaddingValues(horizontal = 22.dp, vertical = 13.dp),
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Play", fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = { onOpenDetail(current) },
+                            shape = RoundedCornerShape(50),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 13.dp),
+                        ) {
+                            Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Details", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
         }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Black.copy(alpha = 0.15f),
-                        0.45f to Black.copy(alpha = 0.2f),
-                        0.72f to Black.copy(alpha = 0.86f),
-                        1f to Black,
-                    )
-                )
-        )
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        0f to Black.copy(alpha = 0.72f),
-                        0.6f to Color.Transparent,
-                    )
-                )
-        )
 
         BrandBar(onOpenSettings, Modifier.align(Alignment.TopStart))
 
-        Column(
+        Row(
             Modifier
                 .align(Alignment.BottomStart)
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 18.dp),
+                .padding(start = 20.dp, bottom = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items.indices.forEach { i ->
+                val active = i == pagerState.currentPage
                 Box(
                     Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Red)
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        "FEATURED",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 1.sp,
-                        color = Color.White,
-                    )
-                }
-                Text(
-                    if (current.isTv) "SERIES" else "MOVIE",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
-                    color = TextMuted,
+                        .height(3.dp)
+                        .width(if (active) 18.dp else 6.dp)
+                        .clip(CircleShape)
+                        .background(if (active) Color.White else Color.White.copy(alpha = 0.28f))
                 )
-            }
-            Spacer(Modifier.height(10.dp))
-            Text(
-                current.title,
-                style = MaterialTheme.typography.displayMedium,
-                color = TextPrimary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                current.year?.let {
-                    Text(it, color = TextMuted, style = MaterialTheme.typography.labelLarge)
-                }
-                RatingPill(current.voteAverage)
-                Text(
-                    if (current.isTv) "Series" else "Movie",
-                    color = TextMuted,
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
-            if (current.overview.isNotBlank()) {
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    current.overview,
-                    color = TextPrimary.copy(alpha = 0.78f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.height(18.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = { onPlay(current) },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Black),
-                    shape = RoundedCornerShape(50),
-                    contentPadding = PaddingValues(horizontal = 22.dp, vertical = 13.dp),
-                ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Play", fontWeight = FontWeight.Bold)
-                }
-                OutlinedButton(
-                    onClick = { onOpenDetail(current) },
-                    shape = RoundedCornerShape(50),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 13.dp),
-                ) {
-                    Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text("Details", fontWeight = FontWeight.SemiBold)
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                items.forEachIndexed { i, _ ->
-                    Box(
-                        Modifier
-                            .height(3.dp)
-                            .width(if (i == index % items.size) 18.dp else 6.dp)
-                            .clip(CircleShape)
-                            .background(if (i == index % items.size) Color.White else Color.White.copy(alpha = 0.28f))
-                    )
-                }
             }
         }
     }
@@ -433,8 +480,17 @@ private fun ContinueCard(entry: HistoryEntry, posterUrl: String?, onClick: () ->
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (!entry.episodeTitle.isNullOrBlank()) {
+            Text(
+                entry.episodeTitle,
+                color = TextMuted,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         Text(
-            if (entry.progressSeconds > 0) "Resume ${formatTime(entry.progressSeconds)}" else "Continue",
+            if (entry.progressSeconds > 0) "Resume ${formatTime(entry.progressSeconds)}" else if (entry.episode > 0) "Continue S${entry.season} E${entry.episode}" else "Continue",
             color = TextMuted,
             style = MaterialTheme.typography.labelMedium,
         )

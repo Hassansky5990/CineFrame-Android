@@ -15,7 +15,7 @@ import kotlinx.coroutines.launch
 data class SearchState(
     val query: String = "",
     val activeQuery: String = "",
-    val loading: Boolean = false,
+    val typeFilter: String = "all",    val loading: Boolean = false,
     val loadingMore: Boolean = false,
     val error: String? = null,
     val results: List<MediaItem> = emptyList(),
@@ -77,6 +77,10 @@ class SearchViewModel(
         val s = _state.value
         if (s.loading || s.loadingMore || !s.hasMore || s.activeQuery.isBlank()) return
         viewModelScope.launch { search(s.activeQuery, reset = false, remember = false) }
+    }
+
+    fun onTypeFilter(filter: String) {
+        _state.update { it.copy(typeFilter = filter) }
     }
 
     fun clearRecent() = library.clearSearches()

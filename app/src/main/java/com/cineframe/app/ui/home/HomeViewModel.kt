@@ -12,7 +12,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class Shelf(val title: String, val items: List<MediaItem>)
+data class NewEpisodeItem(
+    val item: MediaItem,
+    val season: Int,
+    val episode: Int,
+    val title: String?,
+)
+
+data class Shelf(val title: String, val items: List<MediaItem>, val route: String? = null)
 
 data class HomeState(
     val loading: Boolean = true,
@@ -22,6 +29,7 @@ data class HomeState(
     val continueWatching: List<HistoryEntry> = emptyList(),
     val becauseTitle: String? = null,
     val because: List<MediaItem> = emptyList(),
+    val newEpisodes: List<NewEpisodeItem> = emptyList(),
     val watchlistCount: Int = 0,
 )
 
@@ -55,17 +63,23 @@ class HomeViewModel(
                 val movies = async { catalog.popularMovies() }
                 val tv = async { catalog.popularTv() }
                 val topRated = async { catalog.topRatedMovies() }
+                val anime = async { catalog.anime() }
+                val topTv = async { catalog.topRatedTv() }
 
                 var firstError: Throwable? = null
                 val trendingItems = runCatching { trending.await() }.getOrElse { firstError = it; emptyList() }
                 val moviesItems = runCatching { movies.await() }.getOrElse { if (firstError == null) firstError = it; emptyList() }
                 val tvItems = runCatching { tv.await() }.getOrElse { if (firstError == null) firstError = it; emptyList() }
                 val topRatedItems = runCatching { topRated.await() }.getOrElse { if (firstError == null) firstError = it; emptyList() }
+                val animeItems = runCatching { anime.await() }.getOrElse { if (firstError == null) firstError = it; emptyList() }
+                val topTvItems = runCatching { topTv.await() }.getOrElse { if (firstError == null) firstError = it; emptyList() }
                 val shelves = listOfNotNull(
-                    Shelf("Trending this week", trendingItems).takeIf { it.items.isNotEmpty() },
-                    Shelf("Popular movies", moviesItems).takeIf { it.items.isNotEmpty() },
-                    Shelf("Series everyone's watching", tvItems).takeIf { it.items.isNotEmpty() },
-                    Shelf("Top rated films", topRatedItems).takeIf { it.items.isNotEmpty() },
+                    Shelf("Trending this week", trendingItems, "trending").takeIf { it.items.isNotEmpty() },
+                    Shelf("Popular movies", moviesItems, "movie").takeIf { it.items.isNotEmpty() },
+                    Shelf("Series everyone's watching", tvItems, "tv").takeIf { it.items.isNotEmpty() },
+                    Shelf("Anime picks", animeItems, "anime").takeIf { it.items.isNotEmpty() },
+                    Shelf("Top rated films", topRatedItems, "top_movie").takeIf { it.items.isNotEmpty() },
+                    Shelf("Top rated series", topTvItems, "top_tv").takeIf { it.items.isNotEmpty() },
                 )
                 if (shelves.isEmpty()) {
                     _state.update {
@@ -84,6 +98,7 @@ class HomeViewModel(
                     )
                 }
                 loadBecauseYouWatched()
+                loadNewEpisodes()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -101,6 +116,22 @@ class HomeViewModel(
                     it.copy(becauseTitle = anchor.item.title, because = detail.recommendations)
                 }
             }
+        }
+    }
+
+    private suspend fun loadNewEpisodes() {
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        val found = mutableListOf<NewEpisodeItem>()
+        for (entry in library.history.value.filter { it.item.isTv }.take(4)) {
+            runCatching { catalog.detail(entry.item) }.getOrNull()?.nextEpisode?.let { ne ->
+                val air = ne.airDate
+                if (air != null && air <= today && ne.season > 0 && ne.episode > 0) {
+                    found.add(NewEpisodeItem(entry.item, ne.season, ne.episode, ne.name))
+                }
+            }
+        }
+        if (found.isNotEmpty()) {
+            _state.update { it.copy(newEpisodes = found) }
         }
     }
 

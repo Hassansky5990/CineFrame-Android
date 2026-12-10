@@ -261,6 +261,7 @@ private fun HistoryRow(
             Text(
                 buildString {
                     if (entry.episode > 0) append("S${entry.season} E${entry.episode}  ·  ")
+                    if (!entry.episodeTitle.isNullOrBlank()) append("${entry.episodeTitle}  ·  ")
                     if (entry.progressSeconds > 0) append("${formatTime(entry.progressSeconds)} in") else append("Ready to play")
                 },
                 color = TextMuted,

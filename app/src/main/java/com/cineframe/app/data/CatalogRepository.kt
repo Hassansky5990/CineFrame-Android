@@ -26,11 +26,44 @@ class CatalogRepository(
     suspend fun topRatedTv(page: Int = 1): List<MediaItem> =
         parseList(client.get("tv/top_rated", mapOf("page" to "$page")).optJSONArray("results"), defaultType = "tv")
 
-    suspend fun discover(mediaType: String, genreId: Int?, page: Int = 1): List<MediaItem> {
+    suspend fun discover(
+        mediaType: String,
+        genreId: Int?,
+        page: Int = 1,
+        originalLanguage: String? = null,
+    ): List<MediaItem> {
         val params = mutableMapOf("page" to "$page", "sort_by" to "popularity.desc")
         if (genreId != null) params["with_genres"] = "$genreId"
+        if (!originalLanguage.isNullOrBlank()) params["with_original_language"] = originalLanguage
         val path = if (mediaType == "tv") "discover/tv" else "discover/movie"
         return parseList(client.get(path, params).optJSONArray("results"), defaultType = mediaType)
+    }
+
+    suspend fun anime(page: Int = 1): List<MediaItem> {
+        val tv = discover("tv", genreId = 16, page = page, originalLanguage = "ja")
+        val movies = discover("movie", genreId = 16, page = page, originalLanguage = "ja")
+        return (tv + movies).distinctBy { "${it.mediaType}-${it.id}" }
+            .sortedByDescending { it.popularity }
+    }
+
+    suspend fun person(id: Int): PersonDetail {
+        val json = client.get(
+            "person/$id",
+            mapOf("append_to_response" to "combined_credits"),
+        )
+        val filmography = parseList(
+            json.optJSONObject("combined_credits")?.optJSONArray("cast")
+        )
+        return PersonDetail(
+            id = json.optInt("id", id),
+            name = json.optString("name"),
+            profilePath = json.optStringOrNull("profile_path"),
+            knownFor = json.optStringOrNull("known_for_department"),
+            birthday = json.optStringOrNull("birthday"),
+            placeOfBirth = json.optStringOrNull("place_of_birth"),
+            biography = json.optString("biography"),
+            filmography = filmography.sortedByDescending { it.popularity },
+        )
     }
 
     suspend fun search(query: String, page: Int = 1): List<MediaItem> =
@@ -114,6 +147,15 @@ class CatalogRepository(
             json.optInt("runtime").takeIf { it > 0 }
         }
 
+        val nextEpisode = json.optJSONObject("next_episode_to_air")?.let { n ->
+            NextEpisode(
+                season = n.optInt("season_number"),
+                episode = n.optInt("episode_number"),
+                airDate = n.optStringOrNull("air_date"),
+                name = n.optStringOrNull("name"),
+            )
+        }
+
         return MediaDetail(
             item = merged,
             genres = genres,
@@ -121,6 +163,7 @@ class CatalogRepository(
             runtime = runtime,
             status = json.optStringOrNull("status"),
             seasons = seasons,
+            nextEpisode = nextEpisode,
             cast = cast.take(18),
             videos = videos,
             recommendations = recommendations.take(12),

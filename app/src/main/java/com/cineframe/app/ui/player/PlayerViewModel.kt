@@ -85,12 +85,18 @@ class PlayerViewModel(
                 )
             }
             val sameEpisode = history != null && history.season == s.season && history.episode == s.episode
+            var epTitle: String? = if (sameEpisode) history?.episodeTitle else null
+            if (mediaType == "tv" && epTitle == null) {
+                epTitle = runCatching { catalog.episodes(id, s.season) }.getOrNull()
+                    ?.firstOrNull { it.number == s.episode }?.name
+            }
             library.recordHistory(
                 detail.item,
                 s.season,
                 s.episode,
                 resume,
                 if (sameEpisode) history?.durationSeconds ?: 0 else 0,
+                epTitle,
             )
             launchProvider(bestProvider())
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -230,6 +236,13 @@ class PlayerViewModel(
         tried.clear()
         _state.update { it.copy(season = season, episode = episode, resumeSeconds = 0) }
         _state.value.item?.let { library.recordHistory(it, season, episode) }
+        if (mediaType == "tv") {
+            viewModelScope.launch {
+                runCatching { catalog.episodes(id, season) }.getOrNull()
+                    ?.firstOrNull { it.number == episode }?.name
+                    ?.let { title -> library.setEpisodeTitle(id, mediaType, season, episode, title) }
+            }
+        }
         launchProvider(_state.value.provider)
     }
 

@@ -83,6 +83,7 @@ fun DetailScreen(
     onToggleWatchlist: () -> Unit,
     onSelectSeason: (Int) -> Unit,
     onRetryEpisodes: () -> Unit,
+    onOpenPerson: (Int) -> Unit,
     onOpenTrailer: (String) -> Unit,
     onRetry: () -> Unit,
 ) {
@@ -135,6 +136,7 @@ fun DetailScreen(
                 onToggleWatchlist = onToggleWatchlist,
                 onSelectSeason = onSelectSeason,
                 onRetryEpisodes = onRetryEpisodes,
+                onOpenPerson = onOpenPerson,
                 onOpenTrailer = onOpenTrailer,
             )
         }
@@ -178,6 +180,7 @@ private fun DetailContent(
     onToggleWatchlist: () -> Unit,
     onSelectSeason: (Int) -> Unit,
     onRetryEpisodes: () -> Unit,
+    onOpenPerson: (Int) -> Unit,
     onOpenTrailer: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -359,7 +362,12 @@ private fun DetailContent(
                         var avatarLoaded by remember(member.id, member.profilePath) { mutableStateOf(false) }
                         val initials = member.name.split(" ").filter { it.isNotBlank() }
                             .take(2).joinToString("") { it.first().uppercaseChar().toString() }
-                        Column(Modifier.width(72.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(
+                            Modifier
+                                .width(72.dp)
+                                .clickable { onOpenPerson(member.id) },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
                             Box(
                                 Modifier
                                     .size(64.dp)

@@ -1,6 +1,8 @@
 package com.cineframe.app.ui
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BookmarkBorder
@@ -26,8 +29,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +55,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import com.cineframe.app.CineFrameApplication
+import com.cineframe.app.ui.browse.BrowseScreen
+import com.cineframe.app.ui.browse.BrowseViewModel
 import com.cineframe.app.ui.detail.DetailScreen
 import com.cineframe.app.ui.detail.DetailViewModel
 import com.cineframe.app.ui.home.HomeScreen
@@ -55,6 +64,8 @@ import com.cineframe.app.ui.home.HomeViewModel
 import com.cineframe.app.ui.library.LibraryScreen
 import com.cineframe.app.ui.library.LibraryViewModel
 import com.cineframe.app.ui.onboarding.OnboardingScreen
+import com.cineframe.app.ui.person.PersonScreen
+import com.cineframe.app.ui.person.PersonViewModel
 import com.cineframe.app.ui.player.PlayerScreen
 import com.cineframe.app.ui.player.PlayerViewModel
 import com.cineframe.app.ui.search.SearchScreen
@@ -93,17 +104,41 @@ fun CineFrameRoot() {
         }
     }
 
+    var online by remember { mutableStateOf(true) }
+    DisposableEffect(context) {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        online = cm?.activeNetwork != null
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                online = true
+            }
+
+            override fun onLost(network: Network) {
+                online = false
+            }
+        }
+        cm?.registerDefaultNetworkCallback(callback)
+        onDispose {
+            runCatching { cm?.unregisterNetworkCallback(callback) }
+        }
+    }
+
     Scaffold(
         containerColor = Black,
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            if (showBar) {
+            Column {
+                if (!online) {
+                    OfflineBanner()
+                }
+                if (showBar) {
                 CFBottomBar(current = route) { target ->
                     nav.navigate(target) {
                         popUpTo(nav.graph.findStartDestination().id) { saveState = true }
                         launchSingleTop = true
                         restoreState = true
                     }
+                }
                 }
             }
         },
@@ -134,6 +169,7 @@ fun CineFrameRoot() {
                     posterUrl = { container.catalog.posterUrl(it) },
                     backdropUrl = { container.catalog.backdropUrl(it) },
                     onOpenDetail = { nav.navigate("detail/${it.mediaType}/${it.id}") },
+                    onSeeAll = { route -> nav.navigate("browse/$route") },
                     onPlay = { item ->
                         if (item.isTv) nav.navigate("detail/tv/${item.id}")
                         else nav.navigate("player/movie/${item.id}/1/1")
@@ -159,10 +195,34 @@ fun CineFrameRoot() {
                     posterUrl = { container.catalog.posterUrl(it) },
                     onQueryChange = vm::onQueryChange,
                     onSubmit = vm::submit,
+                    onTypeFilter = vm::onTypeFilter,
                     onUseRecent = vm::useRecent,
                     onClearRecent = vm::clearRecent,
                     onLoadMore = vm::loadMore,
                     onOpenDetail = { nav.navigate("detail/${it.mediaType}/${it.id}") },
+                )
+            }
+
+            composable(
+                route = "browse/{mode}",
+                arguments = listOf(
+                    navArgument("mode") { type = NavType.StringType },
+                ),
+            ) { entry ->
+                val mode = entry.arguments?.getString("mode") ?: "trending"
+                val vm = viewModel<BrowseViewModel>(
+                    key = "browse-$mode",
+                    factory = viewModelFactory<BrowseViewModel> { BrowseViewModel(it.catalog, mode) },
+                )
+                val state by vm.state.collectAsStateWithLifecycle()
+                BrowseScreen(
+                    state = state,
+                    posterUrl = { container.catalog.posterUrl(it) },
+                    onBack = { nav.popBackStack() },
+                    onOpenDetail = { nav.navigate("detail/${it.mediaType}/${it.id}") },
+                    onSelectGenre = vm::selectGenre,
+                    onLoadMore = vm::loadMore,
+                    onRetry = vm::retry,
                 )
             }
 
@@ -233,7 +293,30 @@ fun CineFrameRoot() {
                     onToggleWatchlist = { vm.toggleWatchlist() },
                     onSelectSeason = vm::selectSeason,
                     onRetryEpisodes = vm::retryEpisodes,
+                    onOpenPerson = { personId -> nav.navigate("person/$personId") },
                     onOpenTrailer = { key -> openYouTube(context, key) },
+                    onRetry = vm::load,
+                )
+            }
+
+            composable(
+                route = "person/{id}",
+                arguments = listOf(
+                    navArgument("id") { type = NavType.IntType },
+                ),
+            ) { entry ->
+                val personId = entry.arguments?.getInt("id") ?: 0
+                val vm = viewModel<PersonViewModel>(
+                    key = "person-$personId",
+                    factory = viewModelFactory<PersonViewModel> { PersonViewModel(it.catalog, personId) },
+                )
+                val state by vm.state.collectAsStateWithLifecycle()
+                PersonScreen(
+                    state = state,
+                    posterUrl = { container.catalog.posterUrl(it) },
+                    profileUrl = { container.catalog.profileUrl(it) },
+                    onBack = { nav.popBackStack() },
+                    onOpenDetail = { nav.navigate("detail/${it.mediaType}/${it.id}") },
                     onRetry = vm::load,
                 )
             }
@@ -324,6 +407,33 @@ private fun CFBottomBar(current: String?, onSelect: (String) -> Unit) {
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun OfflineBanner() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .background(Color(0xFF2A2A30))
+            .padding(vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(8.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(Color(0xFFE50914))
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "You're offline",
+                color = Color.White,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
     }
 }
