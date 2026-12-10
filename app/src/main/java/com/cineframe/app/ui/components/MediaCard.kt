@@ -67,7 +67,7 @@ fun MediaCard(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
                 onState = { state ->
-                    if (state is AsyncImagePainter.State.Success) loaded = true
+                    if (state is AsyncImagePainter.State.Success || state is AsyncImagePainter.State.Error) loaded = true
                 },
             )
             if (item.voteAverage > 0) {

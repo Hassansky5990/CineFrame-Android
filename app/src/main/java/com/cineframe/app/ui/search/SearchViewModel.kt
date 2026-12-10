@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 
 data class SearchState(
     val query: String = "",
+    val activeQuery: String = "",
     val loading: Boolean = false,
     val loadingMore: Boolean = false,
     val error: String? = null,
@@ -46,7 +47,9 @@ class SearchViewModel(
         debounceJob?.cancel()
         if (query.isBlank()) {
             requestId++
-            _state.update { it.copy(results = emptyList(), submitted = false, loading = false, error = null) }
+            _state.update {
+                it.copy(results = emptyList(), submitted = false, loading = false, loadingMore = false, activeQuery = "", error = null)
+            }
             return
         }
         debounceJob = viewModelScope.launch {
@@ -72,8 +75,8 @@ class SearchViewModel(
 
     fun loadMore() {
         val s = _state.value
-        if (s.loading || s.loadingMore || !s.hasMore || s.query.isBlank()) return
-        viewModelScope.launch { search(s.query, reset = false, remember = false) }
+        if (s.loading || s.loadingMore || !s.hasMore || s.activeQuery.isBlank()) return
+        viewModelScope.launch { search(s.activeQuery, reset = false, remember = false) }
     }
 
     fun clearRecent() = library.clearSearches()
@@ -81,7 +84,9 @@ class SearchViewModel(
     private suspend fun search(query: String, reset: Boolean, remember: Boolean) {
         val id = ++requestId
         if (reset) {
-            _state.update { it.copy(loading = true, error = null, results = emptyList(), page = 1, submitted = true) }
+            _state.update {
+                it.copy(loading = true, error = null, results = emptyList(), page = 1, submitted = true, activeQuery = query)
+            }
         } else {
             _state.update { it.copy(loadingMore = true) }
         }
@@ -100,6 +105,8 @@ class SearchViewModel(
                     error = null,
                 )
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             if (id != requestId) return
             _state.update { it.copy(loading = false, loadingMore = false, error = e.message ?: "Search failed.") }

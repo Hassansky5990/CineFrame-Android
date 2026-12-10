@@ -24,6 +24,7 @@ data class DetailState(
     val selectedSeason: Int = 1,
     val episodes: List<Episode> = emptyList(),
     val episodesLoading: Boolean = false,
+    val episodesError: String? = null,
 )
 
 class DetailViewModel(
@@ -69,6 +70,8 @@ class DetailViewModel(
                     )
                 }
                 if (mediaType == "tv" && seasons.isNotEmpty()) loadEpisodes(preferred)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _state.update { it.copy(loading = false, error = e.message ?: "Couldn't load this title.") }
             }
@@ -82,16 +85,27 @@ class DetailViewModel(
     }
 
     private fun loadEpisodes(season: Int) {
-        _state.update { it.copy(episodesLoading = true, episodes = emptyList()) }
+        _state.update { it.copy(episodesLoading = true, episodes = emptyList(), episodesError = null) }
         viewModelScope.launch {
-            runCatching { catalog.episodes(id, season) }
-                .onSuccess { eps ->
-                    _state.update { if (it.selectedSeason == season) it.copy(episodes = eps, episodesLoading = false) else it }
+            try {
+                val eps = catalog.episodes(id, season)
+                _state.update {
+                    if (it.selectedSeason == season) it.copy(episodes = eps, episodesLoading = false, episodesError = null) else it
                 }
-                .onFailure { e ->
-                    _state.update { it.copy(episodesLoading = false, error = e.message) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update {
+                    if (it.selectedSeason == season) {
+                        it.copy(episodesLoading = false, episodesError = e.message ?: "Couldn't load episodes.")
+                    } else it
                 }
+            }
         }
+    }
+
+    fun retryEpisodes() {
+        loadEpisodes(_state.value.selectedSeason)
     }
 
     fun toggleWatchlist(): Boolean {

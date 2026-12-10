@@ -76,6 +76,7 @@ fun DetailScreen(
     onOpenDetail: (MediaItem) -> Unit,
     onToggleWatchlist: () -> Unit,
     onSelectSeason: (Int) -> Unit,
+    onRetryEpisodes: () -> Unit,
     onOpenTrailer: (String) -> Unit,
     onRetry: () -> Unit,
 ) {
@@ -127,6 +128,7 @@ fun DetailScreen(
                 onOpenDetail = onOpenDetail,
                 onToggleWatchlist = onToggleWatchlist,
                 onSelectSeason = onSelectSeason,
+                onRetryEpisodes = onRetryEpisodes,
                 onOpenTrailer = onOpenTrailer,
             )
         }
@@ -169,6 +171,7 @@ private fun DetailContent(
     onOpenDetail: (MediaItem) -> Unit,
     onToggleWatchlist: () -> Unit,
     onSelectSeason: (Int) -> Unit,
+    onRetryEpisodes: () -> Unit,
     onOpenTrailer: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -417,6 +420,10 @@ private fun DetailContent(
                             .padding(24.dp),
                         contentAlignment = Alignment.Center,
                     ) { CircularProgressIndicator(strokeWidth = 2.dp, color = Color.White) }
+                }
+            } else if (state.episodesError != null) {
+                item {
+                    ErrorState(state.episodesError, onRetryEpisodes)
                 }
             } else {
                 items(state.episodes, key = { it.number }) { episode ->

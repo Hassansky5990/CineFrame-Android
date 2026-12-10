@@ -89,7 +89,7 @@ class LibraryStore(context: Context) {
             durationSeconds = if (duration > 0) duration else old.durationSeconds,
             updatedAt = System.currentTimeMillis(),
         )
-        val next = current.toMutableList().also { it[idx] = updated }
+        val next = listOf(updated) + current.filterIndexed { i, _ -> i != idx }
         _history.value = next
         saveHistory(next)
     }

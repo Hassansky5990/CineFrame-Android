@@ -42,6 +42,10 @@ data class MediaItem(
             voteAverage = o.optDouble("voteAverage", 0.0),
             releaseDate = o.optStringOrNull("releaseDate"),
             popularity = o.optDouble("popularity", 0.0),
+            genreIds = run {
+                val arr = o.optJSONArray("genreIds")
+                if (arr == null) emptyList() else (0 until arr.length()).map { arr.optInt(it) }
+            },
         )
     }
 }

@@ -81,7 +81,14 @@ fun CineFrameRoot() {
     val showBar = tabs.any { it.route == route }
 
     LaunchedEffect(Unit) {
-        (context as? android.app.Activity)?.intent?.let { nav.handleDeepLink(it) }
+        container.incomingIntents.collect { intent ->
+            if (intent != null) {
+                if (intent.data?.scheme == "cineframe") {
+                    runCatching { nav.handleDeepLink(intent) }
+                }
+                container.incomingIntents.value = null
+            }
+        }
     }
 
     Scaffold(
@@ -101,7 +108,7 @@ fun CineFrameRoot() {
     ) { innerPadding ->
         NavHost(
             navController = nav,
-            startDestination = if (container.settings.isConfigured) "home" else "onboarding",
+            startDestination = if (container.settings.isConfigured || container.settings.onboardingDone) "home" else "onboarding",
             modifier = Modifier.padding(innerPadding),
         ) {
             composable("onboarding") {
@@ -223,6 +230,7 @@ fun CineFrameRoot() {
                     onOpenDetail = { nav.navigate("detail/${it.mediaType}/${it.id}") },
                     onToggleWatchlist = { vm.toggleWatchlist() },
                     onSelectSeason = vm::selectSeason,
+                    onRetryEpisodes = vm::retryEpisodes,
                     onOpenTrailer = { key -> openYouTube(context, key) },
                     onRetry = vm::load,
                 )
@@ -254,6 +262,7 @@ fun CineFrameRoot() {
                     onPageFinished = vm::onPageFinished,
                     onWebError = vm::onWebError,
                     onProgress = vm::onProgress,
+                    onHeartbeat = vm::onHeartbeat,
                     onPlaybackEnded = vm::onPlaybackEnded,
                     onRetry = vm::retry,
                     onOpenProviderSheet = vm::openProviderSheet,

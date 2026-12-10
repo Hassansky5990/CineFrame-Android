@@ -16,7 +16,16 @@ android {
 
         // Optional build-time key: put TMDB_API_KEY=... in local.properties or
         // pass -PTMDB_API_KEY=... The app also lets you paste a key at runtime.
-        val tmdbKey = (project.findProperty("TMDB_API_KEY") as String?) ?: ""
+        val localProps = rootProject.file("local.properties").takeIf { it.exists() }
+            ?.readLines()
+            ?.filter { it.contains('=') && !it.trimStart().startsWith("#") }
+            ?.associate { line ->
+                val (k, v) = line.split('=', limit = 2)
+                k.trim() to v.trim()
+            } ?: emptyMap()
+        val tmdbKey = (project.findProperty("TMDB_API_KEY") as String?)
+            ?: localProps["TMDB_API_KEY"]
+            ?: ""
         buildConfigField("String", "TMDB_API_KEY", "\"$tmdbKey\"")
     }
 

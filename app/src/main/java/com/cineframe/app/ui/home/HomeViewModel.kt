@@ -56,13 +56,26 @@ class HomeViewModel(
                 val tv = async { catalog.popularTv() }
                 val topRated = async { catalog.topRatedMovies() }
 
-                val trendingItems = trending.await()
+                var firstError: Throwable? = null
+                val trendingItems = runCatching { trending.await() }.getOrElse { firstError = it; emptyList() }
+                val moviesItems = runCatching { movies.await() }.getOrElse { if (firstError == null) firstError = it; emptyList() }
+                val tvItems = runCatching { tv.await() }.getOrElse { if (firstError == null) firstError = it; emptyList() }
+                val topRatedItems = runCatching { topRated.await() }.getOrElse { if (firstError == null) firstError = it; emptyList() }
                 val shelves = listOfNotNull(
                     Shelf("Trending this week", trendingItems).takeIf { it.items.isNotEmpty() },
-                    Shelf("Popular movies", movies.await()).takeIf { it.items.isNotEmpty() },
-                    Shelf("Series everyone's watching", tv.await()).takeIf { it.items.isNotEmpty() },
-                    Shelf("Top rated films", topRated.await()).takeIf { it.items.isNotEmpty() },
+                    Shelf("Popular movies", moviesItems).takeIf { it.items.isNotEmpty() },
+                    Shelf("Series everyone's watching", tvItems).takeIf { it.items.isNotEmpty() },
+                    Shelf("Top rated films", topRatedItems).takeIf { it.items.isNotEmpty() },
                 )
+                if (shelves.isEmpty()) {
+                    _state.update {
+                        it.copy(
+                            loading = false,
+                            error = firstError?.message ?: "Couldn't load the catalog.",
+                        )
+                    }
+                    return@launch
+                }
                 _state.update {
                     it.copy(
                         loading = false,
@@ -71,6 +84,8 @@ class HomeViewModel(
                     )
                 }
                 loadBecauseYouWatched()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _state.update { it.copy(loading = false, error = e.message ?: "Couldn't load the catalog.") }
             }

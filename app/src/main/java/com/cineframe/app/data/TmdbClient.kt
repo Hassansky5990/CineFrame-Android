@@ -24,7 +24,7 @@ class TmdbClient(private val settings: SettingsStore) {
 
     suspend fun get(path: String, params: Map<String, String> = emptyMap()): JSONObject =
         withContext(Dispatchers.IO) {
-            val key = path + params.toSortedMap()
+            val key = settings.apiBaseUrl + "|" + settings.apiKey + "|" + path + params.toSortedMap()
             synchronized(cache) {
                 cache[key]?.let { if (System.currentTimeMillis() - it.at < CACHE_MS) return@withContext it.body }
             }
@@ -65,6 +65,8 @@ class TmdbClient(private val settings: SettingsStore) {
             }
             JSONObject(text)
         } catch (e: TmdbException) {
+            throw e
+        } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             throw TmdbException("Couldn't reach TMDB. Check your connection and try again.")

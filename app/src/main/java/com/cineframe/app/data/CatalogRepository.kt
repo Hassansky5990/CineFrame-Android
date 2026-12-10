@@ -95,7 +95,8 @@ class CatalogRepository(
         }
 
         val recommendations = parseList(
-            json.optJSONObject("recommendations")?.optJSONArray("results")
+            json.optJSONObject("recommendations")?.optJSONArray("results"),
+            defaultType = type,
         ).filter { it.id != item.id }
 
         val seasons = json.optJSONArray("seasons").mapObjects { s ->

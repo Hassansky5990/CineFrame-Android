@@ -1,10 +1,12 @@
 package com.cineframe.app
 
 import android.content.Context
+import android.content.Intent
 import com.cineframe.app.data.CatalogRepository
 import com.cineframe.app.data.LibraryStore
 import com.cineframe.app.data.SettingsStore
 import com.cineframe.app.data.TmdbClient
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * Hand-rolled dependency container. The app is small enough that a DI
@@ -15,4 +17,7 @@ class AppContainer(context: Context) {
     val client = TmdbClient(settings)
     val catalog = CatalogRepository(client, settings)
     val library = LibraryStore(context)
+
+    /** Cold-start and onNewIntent intents, consumed by the nav host. */
+    val incomingIntents = MutableStateFlow<Intent?>(null)
 }

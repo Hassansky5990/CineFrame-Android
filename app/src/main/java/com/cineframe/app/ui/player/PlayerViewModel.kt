@@ -93,6 +93,8 @@ class PlayerViewModel(
                 if (sameEpisode) history?.durationSeconds ?: 0 else 0,
             )
             launchProvider(bestProvider())
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             _state.update { it.copy(booting = false, error = e.message ?: "Couldn't open the player.") }
         }
@@ -107,7 +109,10 @@ class PlayerViewModel(
     private fun launchProvider(providerId: String) {
         val item = _state.value.item ?: return
         val s = _state.value
-        val url = Providers.build(providerId, item, s.season, s.episode, s.resumeSeconds)
+        providerConfirmed = false
+        heartbeatSeen = false
+        val effectiveResume = maxOf(s.resumeSeconds, lastProgress)
+        val url = Providers.build(providerId, item, s.season, s.episode, effectiveResume)
         _state.update {
             it.copy(
                 provider = providerId,
@@ -121,11 +126,11 @@ class PlayerViewModel(
         armWatchdog()
     }
 
-    private fun armWatchdog() {
+    private fun armWatchdog(delayMs: Long = 18_000) {
         watchdog?.cancel()
         watchdog = viewModelScope.launch {
-            delay(18_000)
-            if (_state.value.webLoading) {
+            delay(delayMs)
+            if (!providerConfirmed && !heartbeatSeen) {
                 onProviderFailed("timed out")
             }
         }
@@ -136,8 +141,14 @@ class PlayerViewModel(
     }
 
     fun onPageFinished() {
-        watchdog?.cancel()
         _state.update { it.copy(webLoading = false) }
+        if (providerConfirmed || heartbeatSeen) {
+            watchdog?.cancel()
+        } else {
+            // Page shell loaded but no video progress yet: keep a watchdog
+            // armed so a blank/stalled embed still fails over.
+            armWatchdog(20_000)
+        }
     }
 
     fun onWebError() {
@@ -186,6 +197,7 @@ class PlayerViewModel(
 
     fun onProgress(seconds: Int, duration: Int) {
         if (seconds <= 0) return
+        watchdog?.cancel()
         lastProgress = seconds
         if (duration > 0) lastDuration = duration
         library.updateProgress(id, mediaType, _state.value.season, _state.value.episode, seconds, duration)
@@ -197,6 +209,13 @@ class PlayerViewModel(
     }
 
     private var providerConfirmed = false
+    private var heartbeatSeen = false
+
+    /** Page reports a real <video> element became ready (may still be paused awaiting a tap). */
+    fun onHeartbeat() {
+        heartbeatSeen = true
+        watchdog?.cancel()
+    }
 
     fun saveProgressNow() {
         if (lastProgress > 0) {

@@ -73,7 +73,8 @@ fun SearchScreen(
     val nearEnd by remember {
         derivedStateOf {
             val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            last >= gridState.layoutInfo.totalItemsCount - 4
+            val total = gridState.layoutInfo.totalItemsCount
+            total > 0 && last >= total - 4
         }
     }
     LaunchedEffect(nearEnd, state.results.size) {

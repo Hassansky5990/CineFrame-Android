@@ -69,7 +69,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -100,6 +100,7 @@ fun PlayerScreen(
     onPageFinished: () -> Unit,
     onWebError: () -> Unit,
     onProgress: (Int, Int) -> Unit,
+    onHeartbeat: () -> Unit,
     onPlaybackEnded: () -> Unit,
     onRetry: () -> Unit,
     onOpenProviderSheet: () -> Unit,
@@ -171,6 +172,7 @@ fun PlayerScreen(
 
     DisposableEffect(Unit) {
         onDispose {
+            exitFullscreen()
             webView?.stopLoading()
             webView?.destroy()
             webView = null
@@ -212,6 +214,13 @@ fun PlayerScreen(
                         }
 
                         @JavascriptInterface
+                        fun alive(duration: Int) {
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                onHeartbeat()
+                            }
+                        }
+
+                        @JavascriptInterface
                         fun ended() {
                             android.os.Handler(android.os.Looper.getMainLooper()).post {
                                 onPlaybackEnded()
@@ -235,6 +244,15 @@ fun PlayerScreen(
                             error: WebResourceError?,
                         ) {
                             if (request?.isForMainFrame == true) onWebError()
+                        }
+
+                        override fun onReceivedSslError(
+                            view: WebView?,
+                            handler: android.webkit.SslErrorHandler?,
+                            error: android.net.http.SslError?,
+                        ) {
+                            handler?.cancel()
+                            onWebError()
                         }
 
                         override fun shouldOverrideUrlLoading(
@@ -294,18 +312,20 @@ fun PlayerScreen(
             if (state.reloadToken > 0) webView?.reload()
         }
 
-        TopBar(
-            title = state.title.ifBlank { "Player" },
-            subtitle = buildString {
-                if (state.seasons.isNotEmpty()) append("S${state.season} E${state.episode}  ·  ")
-                append(state.providerLabel)
-            },
-            onBack = {
-                onSaveProgress()
-                onBack()
-            },
-            onTune = onOpenProviderSheet,
-        )
+        if (customView == null) {
+            TopBar(
+                title = state.title.ifBlank { "Player" },
+                subtitle = buildString {
+                    if (state.seasons.isNotEmpty()) append("S${state.season} E${state.episode}  ·  ")
+                    append(state.providerLabel)
+                },
+                onBack = {
+                    onSaveProgress()
+                    onBack()
+                },
+                onTune = onOpenProviderSheet,
+            )
+        }
 
         if (state.booting || (state.webLoading && state.error == null)) {
             CircularProgressIndicator(
@@ -590,6 +610,10 @@ private const val PROGRESS_JS = """
       if (v && v.currentTime > 0 && Math.abs(v.currentTime - last) > 3) {
         last = v.currentTime;
         CFBridge.post(Math.floor(v.currentTime), Math.floor(v.duration || 0));
+      }
+      if (v && v.readyState >= 1 && !v.__cfAlive) {
+        v.__cfAlive = true;
+        try { CFBridge.alive(Math.floor(v.duration || 0)); } catch(e){}
       }
       if (v && !v.__cfTagged) {
         v.__cfTagged = true;
