@@ -1,12 +1,10 @@
 package com.cineframe.app.ui.browse
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,19 +14,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -36,20 +28,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cineframe.app.data.MediaItem
+import com.cineframe.app.ui.components.ChoiceTab
 import com.cineframe.app.ui.components.EmptyState
 import com.cineframe.app.ui.components.ErrorState
 import com.cineframe.app.ui.components.MediaCard
 import com.cineframe.app.ui.components.PosterGridPlaceholder
+import com.cineframe.app.ui.components.ProgramHeader
 import com.cineframe.app.ui.theme.Black
-import com.cineframe.app.ui.theme.SurfaceHigh
-import com.cineframe.app.ui.theme.TextMuted
-import com.cineframe.app.ui.theme.TextPrimary
 
 @Composable
 fun BrowseScreen(
@@ -79,49 +67,19 @@ fun BrowseScreen(
             .background(Black)
             .statusBarsPadding(),
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier
-                    .padding(start = 4.dp)
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(SurfaceHigh),
-                contentAlignment = Alignment.Center,
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back",
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-            }
-            Text(
-                state.title,
-                style = MaterialTheme.typography.titleLarge,
-                color = TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 10.dp),
-            )
-        }
+        ProgramHeader(state.title, onBack = onBack)
 
         if (state.genres.isNotEmpty()) {
             LazyRow(
+                modifier = Modifier.selectableGroup(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item {
-                    GenreChip("All", state.selectedGenreId == null) { onSelectGenre(null) }
+                    ChoiceTab("All", state.selectedGenreId == null, { onSelectGenre(null) })
                 }
                 items(state.genres) { genre ->
-                    GenreChip(genre.name, state.selectedGenreId == genre.id) { onSelectGenre(genre.id) }
+                    ChoiceTab(genre.name, state.selectedGenreId == genre.id, { onSelectGenre(genre.id) })
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -139,7 +97,7 @@ fun BrowseScreen(
 
             else -> LazyVerticalGrid(
                 state = gridState,
-                columns = GridCells.Fixed(3),
+                columns = GridCells.Adaptive(100.dp),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -149,7 +107,7 @@ fun BrowseScreen(
                     MediaCard(item = item, posterUrl = posterUrl(item.posterPath), onClick = { onOpenDetail(item) })
                 }
                 if (state.loadingMore) {
-                    item {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(
                             Modifier
                                 .fillMaxWidth()
@@ -158,25 +116,10 @@ fun BrowseScreen(
                         ) { CircularProgressIndicator(strokeWidth = 2.dp, color = Color.White) }
                     }
                 }
+                state.error?.let { message -> item(span = { GridItemSpan(maxLineSpan) }) {
+                    ErrorState(message, onRetry)
+                } }
             }
         }
-    }
-}
-
-@Composable
-private fun GenreChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .clip(CircleShape)
-            .background(if (selected) Color.White else SurfaceHigh)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp)
-    ) {
-        Text(
-            label,
-            color = if (selected) Black else TextMuted,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-        )
     }
 }

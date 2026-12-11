@@ -1,11 +1,18 @@
 package com.cineframe.app.data
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+/** Explicit refresh ignores cached reads for this collection of requests only. */
+internal class FreshCatalog : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<FreshCatalog>
+}
 
 class TmdbException(message: String, val httpCode: Int? = null) : Exception(message)
 
@@ -25,12 +32,12 @@ class TmdbClient(private val settings: SettingsStore) {
     suspend fun get(path: String, params: Map<String, String> = emptyMap()): JSONObject =
         withContext(Dispatchers.IO) {
             val key = settings.apiBaseUrl + "|" + settings.apiKey + "|" + path + params.toSortedMap()
-            synchronized(cache) {
-                cache[key]?.let { if (System.currentTimeMillis() - it.at < CACHE_MS) return@withContext it.body }
+            if (coroutineContext[FreshCatalog] == null) synchronized(cache) {
+                cache[key]?.let { if (android.os.SystemClock.elapsedRealtime() - it.at < CACHE_MS) return@withContext it.body }
             }
             val url = buildUrl(path, params)
             val body = request(url)
-            synchronized(cache) { cache[key] = CacheEntry(System.currentTimeMillis(), body) }
+            synchronized(cache) { cache[key] = CacheEntry(android.os.SystemClock.elapsedRealtime(), body) }
             body
         }
 
@@ -58,12 +65,10 @@ class TmdbClient(private val settings: SettingsStore) {
             conn.setRequestProperty("Accept", "application/json")
             conn.setRequestProperty("User-Agent", "CineFrame-Android")
             val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299) {
-                throw TmdbException(friendlyError(code, text), code)
+                throw TmdbException(friendlyError(code), code)
             }
-            JSONObject(text)
+            conn.inputStream.bufferedReader().use { JSONObject(it.readText()) }
         } catch (e: TmdbException) {
             throw e
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -75,7 +80,7 @@ class TmdbClient(private val settings: SettingsStore) {
         }
     }
 
-    private fun friendlyError(code: Int, body: String): String = when (code) {
+    private fun friendlyError(code: Int): String = when (code) {
         401 -> "That TMDB API key was rejected. Double-check it in Settings."
         404 -> "That title isn't available on TMDB."
         429 -> "TMDB is rate-limiting requests. Give it a minute."

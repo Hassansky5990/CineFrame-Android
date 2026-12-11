@@ -52,6 +52,8 @@ data class MediaItem(
 
 data class Genre(val id: Int, val name: String)
 
+data class CatalogPage(val items: List<MediaItem>, val hasMore: Boolean)
+
 data class CastMember(
     val id: Int,
     val name: String,
@@ -81,6 +83,7 @@ data class MediaDetail(
     val status: String? = null,
     val seasons: List<Season> = emptyList(),
     val nextEpisode: NextEpisode? = null,
+    val lastAired: NextEpisode? = null,
     val cast: List<CastMember> = emptyList(),
     val videos: List<Video> = emptyList(),
     val recommendations: List<MediaItem> = emptyList(),

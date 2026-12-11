@@ -5,27 +5,26 @@ import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -42,9 +41,11 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,23 +53,31 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.cineframe.app.BuildConfig
+import com.cineframe.app.ui.components.ProgramHeader
 import com.cineframe.app.ui.theme.Black
-import com.cineframe.app.ui.theme.Green
 import com.cineframe.app.ui.theme.Hairline
+import com.cineframe.app.ui.theme.Iris
+import com.cineframe.app.ui.theme.PillShape
+import com.cineframe.app.ui.theme.SoftShape
 import com.cineframe.app.ui.theme.SurfaceHigh
 import com.cineframe.app.ui.theme.TextMuted
 import com.cineframe.app.ui.theme.TextPrimary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
+@OptIn(coil.annotation.ExperimentalCoilApi::class)
 @Composable
 fun SettingsScreen(
     state: SettingsState,
+    onBack: () -> Unit,
     onApiKeyChange: (String) -> Unit,
     onBaseUrlChange: (String) -> Unit,
     onSaveApiKey: () -> Unit,
@@ -81,6 +90,13 @@ fun SettingsScreen(
     val context = LocalContext.current
     var revealKey by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
+    var cacheText by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        cacheText = withContext(Dispatchers.IO) {
+            runCatching { coil.Coil.imageLoader(context).diskCache?.size?.let { formatCacheBytes(it) } }.getOrNull()
+        }
+    }
 
     Column(
         Modifier
@@ -90,17 +106,12 @@ fun SettingsScreen(
             .imePadding()
             .verticalScroll(rememberScrollState()),
     ) {
-        Text(
-            "Settings",
-            style = MaterialTheme.typography.headlineLarge,
-            color = TextPrimary,
-            modifier = Modifier.padding(start = 20.dp, top = 8.dp, bottom = 18.dp),
-        )
+        ProgramHeader("Settings", onBack = onBack)
 
         if (!state.hasKey) {
         Group("TMDB access") {
             Text(
-                "CineFrame reads its catalog from TMDB. Paste your API key (v3) or a read access token and it stays on this device.",
+                "Enter your TMDB API key (v3) to load the catalog.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextMuted,
             )
@@ -111,7 +122,7 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("TMDB API key") },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = SoftShape,
                 visualTransformation = if (revealKey) VisualTransformation.None else PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 trailingIcon = {
@@ -129,7 +140,7 @@ fun SettingsScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Button(
                     onClick = onSaveApiKey,
-                    shape = RoundedCornerShape(50),
+                    shape = PillShape,
                     colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Black),
                 ) {
                     if (state.savedFlash) {
@@ -146,7 +157,7 @@ fun SettingsScreen(
                 }) {
                     Text("Get a key", color = TextMuted)
                     Spacer(Modifier.size(3.dp))
-                    Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = TextMuted, modifier = Modifier.size(14.dp))
+                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = TextMuted, modifier = Modifier.size(14.dp))
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -163,7 +174,7 @@ fun SettingsScreen(
         Group("Playback") {
             ToggleRow(
                 title = "Data saver",
-                subtitle = "Smaller posters and lighter images on metered connections.",
+                subtitle = "Load smaller posters and film stills.",
                 checked = state.dataSaver,
                 onChange = onDataSaverChange,
             )
@@ -195,6 +206,26 @@ fun SettingsScreen(
                 color = TextMuted,
                 style = MaterialTheme.typography.labelMedium,
             )
+            Spacer(Modifier.height(12.dp))
+            HorizontalDivider(color = Hairline, modifier = Modifier.padding(vertical = 4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Image cache", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
+                    Text(cacheText ?: "…", color = TextMuted, style = MaterialTheme.typography.bodyMedium)
+                }
+                TextButton(onClick = {
+                    coroutineScope.launch {
+                        cacheText = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val loader = coil.Coil.imageLoader(context)
+                                loader.memoryCache?.clear()
+                                loader.diskCache?.clear()
+                                loader.diskCache?.size?.let { formatCacheBytes(it) }
+                            }.getOrNull() ?: "0 KB"
+                        }
+                    }
+                }) { Text("Clear", color = TextMuted) }
+            }
         }
 
         Group("About") {
@@ -221,10 +252,10 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             containerColor = SurfaceHigh,
-            title = { Text("Clear everything?", color = TextPrimary) },
+            title = { Text("Clear local library?", color = TextPrimary) },
             text = {
                 Text(
-                    "Your watchlist, continue-watching history and server stats will be deleted from this device.",
+                    "This removes your watchlist, viewing history, ratings, recent searches and server history from this device.",
                     color = TextMuted,
                 )
             },
@@ -253,7 +284,7 @@ private fun AdvancedSection(
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(SoftShape)
                 .clickable(onClick = onToggle)
                 .padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -284,7 +315,7 @@ private fun AdvancedSection(
                     label = { Text("Base URL") },
                     placeholder = { Text("https://api.themoviedb.org/3", color = TextMuted.copy(alpha = 0.5f)) },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = SoftShape,
                     colors = fieldColors(),
                 )
                 Spacer(Modifier.height(8.dp))
@@ -297,36 +328,29 @@ private fun AdvancedSection(
 @Composable
 private fun Group(title: String, content: @Composable () -> Unit) {
     Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
-        Text(
-            title.uppercase(),
-            color = TextMuted,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.2.sp,
-        )
+        Text(title, color = Iris, style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(10.dp))
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(SurfaceHigh.copy(alpha = 0.55f))
-                .padding(16.dp)
+                .padding(vertical = 4.dp)
         ) { content() }
     }
 }
 
 @Composable
 private fun ToggleRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp)
+        .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)) {
         Column(Modifier.weight(1f)) {
             Text(title, color = TextPrimary, style = MaterialTheme.typography.titleMedium)
             Text(subtitle, color = TextMuted, style = MaterialTheme.typography.bodyMedium)
         }
         Switch(
             checked = checked,
-            onCheckedChange = onChange,
+            onCheckedChange = null,
             colors = SwitchDefaults.colors(
-                checkedTrackColor = Color.White,
+                checkedTrackColor = Iris,
                 checkedThumbColor = Black,
                 uncheckedTrackColor = Color.White.copy(alpha = 0.12f),
                 uncheckedThumbColor = TextMuted,
@@ -345,3 +369,10 @@ private fun fieldColors() = OutlinedTextFieldDefaults.colors(
     focusedLabelColor = TextMuted,
     unfocusedLabelColor = TextMuted,
 )
+
+private fun formatCacheBytes(bytes: Long): String {
+    if (bytes < 1024) return "$bytes B"
+    val kb = bytes / 1024.0
+    if (kb < 1024) return "${kb.toInt()} KB"
+    return String.format(java.util.Locale.US, "%.1f MB", kb / 1024.0)
+}

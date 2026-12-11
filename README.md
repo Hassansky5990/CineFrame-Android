@@ -10,23 +10,22 @@ the player shell are all native.
 
 ## What it does
 
-- **Discover** - a rotating hero, trending shelves, popular movies and series, top rated
-  films, and a "because you watched" row seeded from your history.
-- **Search** - instant multi-search across movies, series and anime, with recent searches
-  and endless scrolling.
+- **Program** - swipe between featured stills or use the arrows. Resume a title, scan the
+  weekly chart, or open a shelf. Shelves appear as they arrive; pull down for a fresh copy.
+- **Search** - search all titles or switch to the film or series catalog. Recent searches
+  and links to films, series and anime are available before you type.
 - **Details** - backdrop, tagline, genres, runtime, cast, trailer link, recommendations,
   and a full season/episode browser for series.
-- **Player** - twelve embed providers behind one ladder. If a server times out or refuses
-  to load, the player moves to the next one by itself. Resume-aware providers get your
-  timestamp, and progress is saved as you watch.
-- **Library** - watchlist, continue watching with progress bars, and per-provider health
-  learned on your own network.
-- **Offline-friendly storage** - everything (watchlist, history, settings) is local. No
-  account, no sync server, no tracking.
-
-## Screenshots
-
-_Coming with the first tagged release._
+- **Screening room** - in portrait, the title and server controls sit below the picture.
+  Connection failures advance to the next server. If a page opens but can't report video
+  progress, you decide when to switch. Use **Change server → Check connections** to see
+  which pages respond from your device. Some players support resume and picture-in-picture.
+- **Library** - sort saved titles by date added, title or year, or return to an episode from
+  your viewing history. Tap **Edit list** to remove saved titles.
+- **Episode alerts** - when enabled in Android, notifications link to recently aired,
+  unwatched episodes of series in your history.
+- **Local storage** - watchlist, ratings, history and preferences stay on the device.
+  Catalog requests reach TMDB and playback requests reach the selected provider.
 
 ## Build it
 
@@ -42,7 +41,7 @@ gradle :app:assembleDebug
 
 The APK lands in `app/build/outputs/apk/debug/`.
 
-Run the unit tests with `gradle :app:testDebugUnitTest`.
+Run the unit tests and Android lint with `gradle :app:testDebugUnitTest :app:lintDebug`.
 
 ## The TMDB key
 
@@ -74,7 +73,8 @@ basics. JSON comes from `org.json`, persistence from `SharedPreferences`, networ
 
 Playback is handled by third-party embed services. CineFrame does not host, store or
 distribute any media. Domains rotate constantly, which is why the player ranks servers by
-health and fails over automatically instead of trusting one.
+playback history and fails over on main-page errors or connection timeouts. A successful
+connection check means the page responded; it does not establish that the title will play.
 
 Metadata and artwork are provided by TMDB. This product uses the TMDB API but is not
 endorsed or certified by TMDB.

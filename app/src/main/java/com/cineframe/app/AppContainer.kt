@@ -20,4 +20,7 @@ class AppContainer(context: Context) {
 
     /** Cold-start and onNewIntent intents, consumed by the nav host. */
     val incomingIntents = MutableStateFlow<Intent?>(null)
+
+    /** True while the player screen is showing — gates PiP entry on Home press. */
+    @Volatile var pipEligible: Boolean = false
 }

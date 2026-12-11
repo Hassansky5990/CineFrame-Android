@@ -56,4 +56,13 @@ class ProvidersTest {
             assertTrue(provider.build(show, 1, 1, 0).startsWith("https://"))
         }
     }
+
+    @Test fun `confirmed playback outranks an untried server and a recent failure is demoted`() {
+        val stats = mapOf("vidlink" to ProviderStat(ok = 2, lastLatencyMs = 2000),
+            "vidzee" to ProviderStat(ok = 5, consecutiveBad = 1, lastLatencyMs = 40))
+        val order = Providers.ordered { stats[it] ?: ProviderStat() }.map { it.id }
+        assertEquals("vidlink", order.first())
+        assertEquals("vidzee", order.last())
+        assertEquals(Providers.defaultOrder.filter { it !in stats }, order.filter { it !in stats })
+    }
 }

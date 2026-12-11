@@ -66,13 +66,12 @@ class CatalogRepository(
         )
     }
 
-    suspend fun search(query: String, page: Int = 1): List<MediaItem> =
-        parseList(
-            client.get(
-                "search/multi",
-                mapOf("query" to query, "page" to "$page", "include_adult" to "false"),
-            ).optJSONArray("results")
-        ).filter { it.mediaType == "movie" || it.mediaType == "tv" }
+    suspend fun search(query: String, type: String, page: Int): CatalogPage {
+        val endpoint = when (type) { "movie", "tv" -> type; else -> "multi" }
+        val json = client.get("search/$endpoint", mapOf("query" to query, "page" to "$page", "include_adult" to "false"))
+        return CatalogPage(parseList(json.optJSONArray("results"), if (endpoint == "tv") "tv" else "movie"),
+            page < minOf(500, json.optInt("total_pages", page)))
+    }
 
     suspend fun genres(mediaType: String): List<Genre> {
         val json = client.get("genre/$mediaType/list")
@@ -84,9 +83,9 @@ class CatalogRepository(
     suspend fun detail(item: MediaItem): MediaDetail {
         val type = if (item.isTv) "tv" else "movie"
         val append = if (item.isTv) {
-            "aggregate_credits,videos,recommendations,content_ratings"
+            "aggregate_credits,videos,recommendations"
         } else {
-            "credits,videos,recommendations,release_dates"
+            "credits,videos,recommendations"
         }
         val json = client.get("$type/${item.id}", mapOf("append_to_response" to append))
 
@@ -157,13 +156,15 @@ class CatalogRepository(
         }
 
         return MediaDetail(
-            item = merged,
+            item = merged.copy(genreIds = genres.map { it.id }),
             genres = genres,
             tagline = json.optStringOrNull("tagline"),
             runtime = runtime,
             status = json.optStringOrNull("status"),
             seasons = seasons,
             nextEpisode = nextEpisode,
+            lastAired = json.optJSONObject("last_episode_to_air")?.let { n -> NextEpisode(
+                n.optInt("season_number"), n.optInt("episode_number"), n.optStringOrNull("air_date"), n.optStringOrNull("name")) },
             cast = cast.take(18),
             videos = videos,
             recommendations = recommendations.take(12),
@@ -190,7 +191,7 @@ class CatalogRepository(
     }
 
     fun backdropUrl(path: String?, size: String = "w780"): String? =
-        path?.let { "$IMAGE_BASE/$size$it" }
+        path?.let { "$IMAGE_BASE/${if (settings.dataSaver) "w300" else size}$it" }
 
     fun profileUrl(path: String?): String? = path?.let { "$IMAGE_BASE/w185$it" }
 
@@ -215,7 +216,8 @@ class CatalogRepository(
             genreIds = o.optJSONArray("genre_ids").toIntList(),
             popularity = o.optDouble("popularity", 0.0),
         )
-    }.filter { it.id != 0 && it.mediaType != "person" && it.title.isNotBlank() }
+    }.filter { it.id > 0 && (it.isTv || it.mediaType == "movie") && it.title.isNotBlank() }
+        .distinctBy { it.mediaType to it.id }
 
     private companion object {
         const val IMAGE_BASE = "https://image.tmdb.org/t/p"

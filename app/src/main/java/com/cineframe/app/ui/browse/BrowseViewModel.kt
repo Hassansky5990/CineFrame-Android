@@ -48,11 +48,11 @@ class BrowseViewModel(
         load(reset = true)
     }
 
-    fun retry() = load(reset = true)
+    fun retry() = load(reset = _state.value.items.isEmpty())
 
     fun loadMore() {
         val s = _state.value
-        if (s.loading || s.loadingMore || !s.hasMore) return
+        if (s.loading || s.loadingMore || !s.hasMore || s.error != null) return
         load(reset = false)
     }
 
@@ -84,7 +84,7 @@ class BrowseViewModel(
                         loadingMore = false,
                         items = merged,
                         page = page,
-                        hasMore = fetched.isNotEmpty(),
+                        hasMore = page < 500 && fetched.isNotEmpty() && (reset || merged.size > s.items.size),
                         error = null,
                     )
                 }

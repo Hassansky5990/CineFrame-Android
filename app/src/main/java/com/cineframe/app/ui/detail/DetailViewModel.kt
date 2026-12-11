@@ -19,6 +19,7 @@ data class DetailState(
     val error: String? = null,
     val detail: MediaDetail? = null,
     val inWatchlist: Boolean = false,
+    val userRating: Int = 0,
     val history: HistoryEntry? = null,
     val seasons: List<Season> = emptyList(),
     val selectedSeason: Int = 1,
@@ -34,7 +35,7 @@ class DetailViewModel(
     private val id: Int,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(DetailState())
+    private val _state = MutableStateFlow(DetailState(userRating = library.userRating(id, mediaType)))
     val state: StateFlow<DetailState> = _state
 
     private val stub = MediaItem(id = id, mediaType = mediaType, title = "")
@@ -106,6 +107,12 @@ class DetailViewModel(
 
     fun retryEpisodes() {
         loadEpisodes(_state.value.selectedSeason)
+    }
+
+    fun rate(value: Int) {
+        val next = if (_state.value.userRating == value) 0 else value
+        library.setUserRating(id, mediaType, next)
+        _state.update { it.copy(userRating = next) }
     }
 
     fun toggleWatchlist(): Boolean {

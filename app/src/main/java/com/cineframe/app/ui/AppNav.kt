@@ -1,28 +1,27 @@
 package com.cineframe.app.ui
 
 import android.content.Context
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
-import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,9 +40,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -73,15 +72,17 @@ import com.cineframe.app.ui.search.SearchViewModel
 import com.cineframe.app.ui.settings.SettingsScreen
 import com.cineframe.app.ui.settings.SettingsViewModel
 import com.cineframe.app.ui.theme.Black
+import com.cineframe.app.ui.theme.Hairline
+import com.cineframe.app.ui.theme.Iris
+import com.cineframe.app.ui.theme.Surface
 import com.cineframe.app.ui.theme.TextMuted
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
 
 private val tabs = listOf(
-    Tab("home", "Home", Icons.Rounded.Home),
+    Tab("home", "Program", Icons.Rounded.Home),
     Tab("search", "Search", Icons.Rounded.Search),
     Tab("library", "Library", Icons.Rounded.BookmarkBorder),
-    Tab("settings", "Settings", Icons.Rounded.Tune),
 )
 
 @Composable
@@ -114,7 +115,7 @@ fun CineFrameRoot() {
             }
 
             override fun onLost(network: Network) {
-                online = false
+                online = cm?.activeNetwork != null
             }
         }
         cm?.registerDefaultNetworkCallback(callback)
@@ -179,6 +180,7 @@ fun CineFrameRoot() {
                     },
                     onOpenSettings = { nav.navigate("settings") { launchSingleTop = true } },
                     onRetry = vm::load,
+                    onRefresh = vm::refresh,
                 )
             }
 
@@ -199,6 +201,7 @@ fun CineFrameRoot() {
                     onUseRecent = vm::useRecent,
                     onClearRecent = vm::clearRecent,
                     onLoadMore = vm::loadMore,
+                    onBrowse = { nav.navigate("browse/$it") },
                     onOpenDetail = { nav.navigate("detail/${it.mediaType}/${it.id}") },
                 )
             }
@@ -243,6 +246,7 @@ fun CineFrameRoot() {
                     },
                     onRemoveWatchlist = vm::removeWatchlist,
                     onRemoveHistory = vm::removeHistory,
+                    onFindTitles = { nav.navigate("search") { popUpTo("home"); launchSingleTop = true; restoreState = true } },
                 )
             }
 
@@ -253,6 +257,7 @@ fun CineFrameRoot() {
                 val state by vm.state.collectAsStateWithLifecycle()
                 SettingsScreen(
                     state = state,
+                    onBack = { nav.popBackStack() },
                     onApiKeyChange = vm::onApiKeyChange,
                     onBaseUrlChange = vm::onBaseUrlChange,
                     onSaveApiKey = vm::saveApiKey,
@@ -291,6 +296,7 @@ fun CineFrameRoot() {
                     },
                     onOpenDetail = { nav.navigate("detail/${it.mediaType}/${it.id}") },
                     onToggleWatchlist = { vm.toggleWatchlist() },
+                    onRate = vm::rate,
                     onSelectSeason = vm::selectSeason,
                     onRetryEpisodes = vm::retryEpisodes,
                     onOpenPerson = { personId -> nav.navigate("person/$personId") },
@@ -337,13 +343,14 @@ fun CineFrameRoot() {
                 val episode = entry.arguments?.getInt("episode") ?: 1
                 val vm = viewModel<PlayerViewModel>(
                     key = "player-$type-$id-$season-$episode",
-                    factory = viewModelFactory<PlayerViewModel> { PlayerViewModel(it.catalog, it.library, it.settings, type, id, season, episode) },
+                    factory = viewModelFactory<PlayerViewModel> { PlayerViewModel(it.catalog, it.library, it.settings, type, id, season, episode, online) },
                 )
                 val state by vm.state.collectAsStateWithLifecycle()
+                LaunchedEffect(online) { vm.setOnline(online) }
                 PlayerScreen(
                     state = state,
                     onBack = { nav.popBackStack() },
-                    onPageStarted = vm::onPageStarted,
+                    onNextServer = vm::nextServer,
                     onPageFinished = vm::onPageFinished,
                     onWebError = vm::onWebError,
                     onProgress = vm::onProgress,
@@ -365,13 +372,10 @@ fun CineFrameRoot() {
 
 @Composable
 private fun CFBottomBar(current: String?, onSelect: (String) -> Unit) {
-    Column(Modifier.background(Black.copy(alpha = 0.96f))) {
-        HorizontalDivider(color = Color.White.copy(alpha = 0.07f))
+    Column(Modifier.fillMaxWidth().background(Surface).navigationBarsPadding()) {
+        HorizontalDivider(color = Hairline)
         Row(
-            Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .height(62.dp),
+            Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             tabs.forEach { tab ->
@@ -379,32 +383,26 @@ private fun CFBottomBar(current: String?, onSelect: (String) -> Unit) {
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clickable { onSelect(tab.route) }
-                        .padding(vertical = 6.dp),
+                        .selectable(selected = active, role = Role.Tab) { if (!active) onSelect(tab.route) }
+                        .heightIn(min = 54.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
                 ) {
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (active) Color.White.copy(alpha = 0.12f) else Color.Transparent)
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             tab.icon,
-                            contentDescription = tab.label,
-                            tint = if (active) Color.White else TextMuted,
-                            modifier = Modifier.size(22.dp),
+                            contentDescription = null,
+                            tint = if (active) Iris else TextMuted,
+                            modifier = Modifier.size(19.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            tab.label,
+                            color = if (active) Iris else TextMuted,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                            style = MaterialTheme.typography.labelLarge,
                         )
                     }
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        tab.label,
-                        fontSize = 10.sp,
-                        color = if (active) Color.White else TextMuted,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                        style = MaterialTheme.typography.labelMedium,
-                    )
                 }
             }
         }
@@ -416,7 +414,7 @@ private fun OfflineBanner() {
     Box(
         Modifier
             .fillMaxWidth()
-            .background(Color(0xFF2A2A30))
+            .background(Surface)
             .padding(vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -425,7 +423,7 @@ private fun OfflineBanner() {
                 Modifier
                     .size(8.dp)
                     .clip(androidx.compose.foundation.shape.CircleShape)
-                    .background(Color(0xFFE50914))
+                    .background(Iris)
             )
             Spacer(Modifier.width(8.dp))
             Text(

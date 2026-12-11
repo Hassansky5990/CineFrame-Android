@@ -2,6 +2,7 @@ package com.cineframe.app.ui.detail
 
 import android.content.Intent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -21,13 +23,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.ThumbDown
+import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -58,17 +61,24 @@ import coil.compose.AsyncImagePainter
 import com.cineframe.app.data.Episode
 import com.cineframe.app.data.MediaDetail
 import com.cineframe.app.data.MediaItem
+import com.cineframe.app.ui.components.ChoiceTab
 import com.cineframe.app.ui.components.ErrorState
 import com.cineframe.app.ui.components.MediaCard
+import com.cineframe.app.ui.components.PlaceholderBlock
 import com.cineframe.app.ui.components.RatingPill
 import com.cineframe.app.ui.components.SectionHeader
-import com.cineframe.app.ui.components.ShimmerBox
 import com.cineframe.app.ui.theme.Black
 import com.cineframe.app.ui.theme.Gold
+import com.cineframe.app.ui.theme.Plate
+import com.cineframe.app.ui.theme.PlateCaption
+import com.cineframe.app.ui.theme.PlateInk
 import com.cineframe.app.ui.theme.Red
+import com.cineframe.app.ui.theme.SmallShape
+import com.cineframe.app.ui.theme.SoftShape
 import com.cineframe.app.ui.theme.SurfaceHigh
 import com.cineframe.app.ui.theme.TextMuted
 import com.cineframe.app.ui.theme.TextPrimary
+import com.cineframe.app.ui.theme.Ticket
 
 @Composable
 fun DetailScreen(
@@ -81,6 +91,7 @@ fun DetailScreen(
     onPlay: (season: Int, episode: Int) -> Unit,
     onOpenDetail: (MediaItem) -> Unit,
     onToggleWatchlist: () -> Unit,
+    onRate: (Int) -> Unit,
     onSelectSeason: (Int) -> Unit,
     onRetryEpisodes: () -> Unit,
     onOpenPerson: (Int) -> Unit,
@@ -101,21 +112,21 @@ fun DetailScreen(
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
-                    ShimmerBox(
+                    PlaceholderBlock(
                         Modifier
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f),
                         corner = 0,
                     )
                     Spacer(Modifier.height(18.dp))
-                    ShimmerBox(
+                    PlaceholderBlock(
                         Modifier
                             .padding(horizontal = 20.dp)
                             .fillMaxWidth(0.6f)
                             .height(28.dp),
                     )
                     Spacer(Modifier.height(12.dp))
-                    ShimmerBox(
+                    PlaceholderBlock(
                         Modifier
                             .padding(horizontal = 20.dp)
                             .fillMaxWidth(0.9f)
@@ -134,6 +145,7 @@ fun DetailScreen(
                 onPlay = onPlay,
                 onOpenDetail = onOpenDetail,
                 onToggleWatchlist = onToggleWatchlist,
+                onRate = onRate,
                 onSelectSeason = onSelectSeason,
                 onRetryEpisodes = onRetryEpisodes,
                 onOpenPerson = onOpenPerson,
@@ -151,7 +163,7 @@ private fun BackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {
         modifier
             .statusBarsPadding()
             .padding(12.dp)
-            .size(40.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .background(Color.Black.copy(alpha = 0.55f)),
         contentAlignment = Alignment.Center,
@@ -178,6 +190,7 @@ private fun DetailContent(
     onPlay: (season: Int, episode: Int) -> Unit,
     onOpenDetail: (MediaItem) -> Unit,
     onToggleWatchlist: () -> Unit,
+    onRate: (Int) -> Unit,
     onSelectSeason: (Int) -> Unit,
     onRetryEpisodes: () -> Unit,
     onOpenPerson: (Int) -> Unit,
@@ -189,17 +202,17 @@ private fun DetailContent(
     val playEpisode = resumeEpisode.takeIf { it > 0 } ?: 1
 
     LazyColumn(
-        Modifier.fillMaxSize(),
+        Modifier.fillMaxSize().navigationBarsPadding(),
         contentPadding = PaddingValues(bottom = 40.dp),
     ) {
         item {
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(300.dp)
+                    .aspectRatio(if (detail.item.backdropPath == null) 3.4f else 2.2f).background(SurfaceHigh)
             ) {
                 AsyncImage(
-                    model = backdropUrl(detail.item.backdropPath),
+                    model = backdropUrl(detail.item.backdropPath) ?: posterUrl(detail.item.posterPath),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -209,9 +222,8 @@ private fun DetailContent(
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                0f to Color.Transparent,
-                                0.5f to Black.copy(alpha = 0.35f),
-                                1f to Black,
+                                0f to Black.copy(alpha = 0.38f),
+                                0.65f to Color.Transparent,
                             )
                         )
                 )
@@ -227,7 +239,7 @@ private fun DetailContent(
                             Icon(
                                 if (state.inWatchlist) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                                 contentDescription = if (state.inWatchlist) "Remove from watchlist" else "Add to watchlist",
-                                tint = if (state.inWatchlist) Red else Color.White,
+                                tint = if (state.inWatchlist) Ticket else Color.White,
                                 modifier = Modifier.size(21.dp),
                             )
                         },
@@ -256,53 +268,25 @@ private fun DetailContent(
         }
 
         item {
-            Column(Modifier.padding(horizontal = 20.dp)) {
+            Column(Modifier.fillMaxWidth().background(Plate).padding(horizontal = 20.dp, vertical = 16.dp)) {
+                val metadata = listOfNotNull(if (detail.item.isTv) "Series" else "Film", detail.item.year,
+                    detail.runtime?.let { if (detail.item.isTv) "$it min per episode" else "$it min" })
+                Text(metadata.joinToString("  /  "), color = PlateCaption, style = MaterialTheme.typography.labelMedium)
                 Text(
                     detail.item.title,
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = TextPrimary,
+                    style = MaterialTheme.typography.displayLarge,
+                    color = PlateInk,
                 )
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    detail.item.year?.let {
-                        Text(it, color = TextMuted, style = MaterialTheme.typography.labelLarge)
-                    }
-                    RatingPill(detail.item.voteAverage)
-                    Text(
-                        detail.item.mediaType.let { if (it == "tv") "Series" else "Movie" },
-                        color = TextMuted,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                    detail.runtime?.let {
-                        Text(
-                            if (detail.item.isTv) "${it}m / ep" else "${it / 60}h ${it % 60}m",
-                            color = TextMuted,
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                }
                 if (detail.genres.isNotEmpty()) {
-                    Spacer(Modifier.height(12.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(detail.genres) { genre ->
-                            Box(
-                                Modifier
-                                    .clip(CircleShape)
-                                    .background(SurfaceHigh)
-                                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Text(genre.name, color = TextMuted, style = MaterialTheme.typography.labelMedium)
-                            }
-                        }
-                    }
+                    Text(detail.genres.joinToString(", ") { it.name }, color = PlateCaption, style = MaterialTheme.typography.bodyMedium)
                 }
                 Spacer(Modifier.height(18.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
                         onClick = { onPlay(state.selectedSeason, playEpisode) },
                         modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Black),
-                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(containerColor = PlateInk, contentColor = Ticket),
+                        shape = SmallShape,
                         contentPadding = PaddingValues(vertical = 14.dp),
                     ) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(21.dp))
@@ -311,21 +295,51 @@ private fun DetailContent(
                             if (detail.item.isTv) {
                                 if (resumeEpisode > 0) "Resume S${state.selectedSeason} E$resumeEpisode"
                                 else "Play S${state.selectedSeason} E1"
-                            } else "Play",
+                             } else if ((history?.progressSeconds ?: 0) > 0) "Resume film" else "Play film",
                             fontWeight = FontWeight.Bold,
                         )
                     }
-                    if (detail.trailer != null) {
-                        val trailer = detail.trailer
+                    detail.trailer?.let { trailer ->
                         OutlinedButton(
-                            onClick = { if (trailer != null) onOpenTrailer(trailer.key) },
-                            shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                            onClick = { onOpenTrailer(trailer.key) },
+                            shape = SmallShape,
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = PlateInk),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, PlateCaption),
                             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
                         ) {
                             Text("Trailer", fontWeight = FontWeight.SemiBold)
                         }
+                    }
+                }
+            }
+        }
+        item {
+            Column(Modifier.padding(horizontal = 20.dp)) {
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (detail.item.voteAverage > 0) { RatingPill(detail.item.voteAverage); Spacer(Modifier.width(16.dp)) }
+                    Text("Your rating", color = TextMuted, style = MaterialTheme.typography.labelLarge)
+                    Spacer(Modifier.width(6.dp))
+                    IconButton(onClick = { onRate(1) }) {
+                        Icon(
+                            Icons.Rounded.ThumbUp,
+                            contentDescription = "Like this title",
+                            tint = if (state.userRating == 1) Gold else TextMuted,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    IconButton(onClick = { onRate(-1) }) {
+                        Icon(
+                            Icons.Rounded.ThumbDown,
+                            contentDescription = "Dislike this title",
+                            tint = if (state.userRating == -1) Red else TextMuted,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    if (state.userRating == 1) {
+                        Text("Liked", color = Gold, style = MaterialTheme.typography.labelMedium)
+                    } else if (state.userRating == -1) {
+                        Text("Disliked", color = Red, style = MaterialTheme.typography.labelMedium)
                     }
                 }
                 if (detail.tagline?.isNotBlank() == true) {
@@ -429,21 +443,7 @@ private fun DetailContent(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(state.seasons) { season ->
-                        val selected = season.number == state.selectedSeason
-                        Box(
-                            Modifier
-                                .clip(CircleShape)
-                                .background(if (selected) Color.White else SurfaceHigh)
-                                .clickable { onSelectSeason(season.number) }
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
-                        ) {
-                            Text(
-                                if (season.number == 0) "Specials" else "Season ${season.number}",
-                                color = if (selected) Black else TextMuted,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            )
-                        }
+                        ChoiceTab("Season ${season.number}", season.number == state.selectedSeason, { onSelectSeason(season.number) })
                     }
                 }
             }
@@ -500,7 +500,7 @@ private fun DetailContent(
 private fun CircleAction(icon: @Composable () -> Unit, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(40.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .background(Color.Black.copy(alpha = 0.55f))
             .clickable(onClick = onClick),
@@ -526,7 +526,7 @@ private fun EpisodeRow(
             Modifier
                 .width(112.dp)
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(SoftShape)
                 .background(SurfaceHigh)
         ) {
             AsyncImage(

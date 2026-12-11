@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.cineframe.app.data.CatalogRepository
 import com.cineframe.app.data.LibraryStore
 import com.cineframe.app.data.MediaItem
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,107 +14,63 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class SearchState(
-    val query: String = "",
-    val activeQuery: String = "",
-    val typeFilter: String = "all",    val loading: Boolean = false,
-    val loadingMore: Boolean = false,
-    val error: String? = null,
-    val results: List<MediaItem> = emptyList(),
-    val page: Int = 1,
-    val hasMore: Boolean = false,
+    val query: String = "", val typeFilter: String = "all", val loading: Boolean = false,
+    val loadingMore: Boolean = false, val error: String? = null,
+    val results: List<MediaItem> = emptyList(), val page: Int = 0, val hasMore: Boolean = false,
     val recent: List<String> = emptyList(),
-    val submitted: Boolean = false,
 )
 
-class SearchViewModel(
-    private val catalog: CatalogRepository,
-    private val library: LibraryStore,
-) : ViewModel() {
-
+class SearchViewModel(private val catalog: CatalogRepository, private val library: LibraryStore) : ViewModel() {
     private val _state = MutableStateFlow(SearchState())
     val state: StateFlow<SearchState> = _state
+    private var job: Job? = null
 
-    private var debounceJob: Job? = null
-    private var requestId = 0
-
-    init {
-        viewModelScope.launch {
-            library.recentSearches.collect { recent -> _state.update { it.copy(recent = recent) } }
-        }
-    }
+    init { viewModelScope.launch { library.recentSearches.collect { recent -> _state.update { it.copy(recent = recent) } } } }
 
     fun onQueryChange(query: String) {
-        _state.update { it.copy(query = query) }
-        debounceJob?.cancel()
-        if (query.isBlank()) {
-            requestId++
-            _state.update {
-                it.copy(results = emptyList(), submitted = false, loading = false, loadingMore = false, activeQuery = "", error = null)
-            }
-            return
-        }
-        debounceJob = viewModelScope.launch {
-            delay(350)
-            search(query, reset = true, remember = false)
-        }
+        if (query == state.value.query) return
+        reset(query, state.value.typeFilter, debounce = true)
+    }
+
+    fun onTypeFilter(type: String) {
+        if (type != state.value.typeFilter) reset(state.value.query, type)
     }
 
     fun submit() {
-        val q = _state.value.query.trim()
-        if (q.length < 2) return
-        debounceJob?.cancel()
-        library.addSearch(q)
-        viewModelScope.launch { search(q, reset = true, remember = false) }
+        val s = state.value
+        if (s.query.isBlank()) return
+        library.addSearch(s.query)
+        if (s.page == 0 || s.error != null) {
+            if (s.page == 0) reset(s.query, s.typeFilter) else loadMore()
+        }
     }
 
-    fun useRecent(query: String) {
-        _state.update { it.copy(query = query) }
-        debounceJob?.cancel()
-        library.addSearch(query)
-        viewModelScope.launch { search(query, reset = true, remember = false) }
+    fun useRecent(query: String) { library.addSearch(query); reset(query, state.value.typeFilter) }
+    fun clearRecent() = library.clearSearches()
+
+    private fun reset(query: String, type: String, debounce: Boolean = false) {
+        job?.cancel()
+        _state.update { SearchState(query = query, typeFilter = type, recent = it.recent, loading = query.isNotBlank()) }
+        if (query.isNotBlank()) job = viewModelScope.launch {
+            if (debounce) delay(300)
+            request(query.trim(), type, 1)
+        }
     }
 
     fun loadMore() {
-        val s = _state.value
-        if (s.loading || s.loadingMore || !s.hasMore || s.activeQuery.isBlank()) return
-        viewModelScope.launch { search(s.activeQuery, reset = false, remember = false) }
+        val s = state.value
+        if (s.loading || s.loadingMore || !s.hasMore) return
+        _state.update { it.copy(loadingMore = true, error = null) }
+        job = viewModelScope.launch { request(s.query.trim(), s.typeFilter, s.page + 1) }
     }
 
-    fun onTypeFilter(filter: String) {
-        _state.update { it.copy(typeFilter = filter) }
-    }
-
-    fun clearRecent() = library.clearSearches()
-
-    private suspend fun search(query: String, reset: Boolean, remember: Boolean) {
-        val id = ++requestId
-        if (reset) {
-            _state.update {
-                it.copy(loading = true, error = null, results = emptyList(), page = 1, submitted = true, activeQuery = query)
-            }
-        } else {
-            _state.update { it.copy(loadingMore = true) }
-        }
-        val nextPage = if (reset) 1 else _state.value.page + 1
+    private suspend fun request(query: String, type: String, page: Int) {
         try {
-            val results = catalog.search(query, nextPage)
-            if (id != requestId) return
-            _state.update { s ->
-                val merged = if (reset) results else (s.results + results).distinctBy { "${it.mediaType}-${it.id}" }
-                s.copy(
-                    loading = false,
-                    loadingMore = false,
-                    results = merged,
-                    page = nextPage,
-                    hasMore = results.isNotEmpty(),
-                    error = null,
-                )
-            }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (id != requestId) return
-            _state.update { it.copy(loading = false, loadingMore = false, error = e.message ?: "Search failed.") }
+            val next = catalog.search(query, type, page)
+            _state.update { it.copy(results = (it.results + next.items).distinctBy { m -> m.mediaType to m.id },
+                page = page, hasMore = next.hasMore, loading = false, loadingMore = false) }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            _state.update { it.copy(loading = false, loadingMore = false, error = e.message ?: "Couldn’t search the catalog.") }
         }
     }
 }

@@ -10,12 +10,12 @@ private val Display = FontFamily.SansSerif
 
 val CineFrameTypography = Typography(
     displayLarge = TextStyle(
-        fontFamily = Display, fontWeight = FontWeight.Black,
-        fontSize = 48.sp, lineHeight = 50.sp, letterSpacing = (-2).sp,
+        fontFamily = FontFamily.Serif, fontWeight = FontWeight.Medium,
+        fontSize = 40.sp, lineHeight = 44.sp, letterSpacing = (-1.4).sp,
     ),
     displayMedium = TextStyle(
-        fontFamily = Display, fontWeight = FontWeight.ExtraBold,
-        fontSize = 38.sp, lineHeight = 41.sp, letterSpacing = (-1.4).sp,
+        fontFamily = FontFamily.Serif, fontWeight = FontWeight.Medium,
+        fontSize = 32.sp, lineHeight = 36.sp, letterSpacing = (-0.9).sp,
     ),
     headlineLarge = TextStyle(
         fontFamily = Display, fontWeight = FontWeight.Bold,

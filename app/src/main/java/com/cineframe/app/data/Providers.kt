@@ -1,10 +1,11 @@
 package com.cineframe.app.data
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 data class ProbeResult(val provider: String, val reachable: Boolean, val latencyMs: Long, val status: Int?)
 
@@ -104,7 +105,8 @@ object Providers {
 
     fun ordered(stats: (String) -> ProviderStat): List<StreamProvider> =
         all.sortedWith(
-            compareByDescending<StreamProvider> { stats(it.id).consecutiveBad == 0 }
+            compareBy<StreamProvider> { stats(it.id).consecutiveBad }
+                .thenByDescending { stats(it.id).ok > 0 }
                 .thenBy { stats(it.id).lastLatencyMs.takeIf { ms -> ms > 0 } ?: Long.MAX_VALUE }
                 .thenBy { all.indexOf(it) }
         )
@@ -115,7 +117,8 @@ object Providers {
     suspend fun probe(provider: StreamProvider, item: MediaItem, season: Int, episode: Int): ProbeResult =
         withContext(Dispatchers.IO) {
             val url = provider.build(item, season, episode, 0)
-            val started = System.currentTimeMillis()
+            val started = System.nanoTime()
+            fun elapsed() = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
             var conn: HttpURLConnection? = null
             try {
                 conn = URL(url).openConnection() as HttpURLConnection
@@ -125,10 +128,9 @@ object Providers {
                 conn.requestMethod = "GET"
                 conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) CineFrame")
                 val code = conn.responseCode
-                val ms = System.currentTimeMillis() - started
-                ProbeResult(provider.id, code in 200..399, ms, code)
+                ProbeResult(provider.id, code in 200..299, elapsed(), code)
             } catch (e: Exception) {
-                ProbeResult(provider.id, false, System.currentTimeMillis() - started, null)
+                ProbeResult(provider.id, false, elapsed(), null)
             } finally {
                 conn?.disconnect()
             }

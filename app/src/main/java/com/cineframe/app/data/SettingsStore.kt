@@ -33,6 +33,10 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean(KEY_ONBOARDED, false)
         set(value) = prefs.edit().putBoolean(KEY_ONBOARDED, value).apply()
 
+    var notifAsked: Boolean
+        get() = prefs.getBoolean(KEY_NOTIF_ASKED, false)
+        set(value) = prefs.edit().putBoolean(KEY_NOTIF_ASKED, value).apply()
+
     val isConfigured: Boolean
         get() = apiKey.isNotBlank() || apiBaseUrl.isNotBlank()
 
@@ -47,5 +51,6 @@ class SettingsStore(context: Context) {
         const val KEY_DATA_SAVER = "data_saver"
         const val KEY_AUTOPLAY_NEXT = "autoplay_next"
         const val KEY_ONBOARDED = "onboarded"
+        const val KEY_NOTIF_ASKED = "notif_asked"
     }
 }

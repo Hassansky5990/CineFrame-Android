@@ -33,6 +33,8 @@ class LibraryStore(context: Context) {
 
     private var stats: MutableMap<String, ProviderStat> = loadStats()
 
+    private var ratings: MutableMap<String, Int> = loadRatings()
+
     // ---- Watchlist ----
 
     fun isInWatchlist(id: Int, mediaType: String): Boolean =
@@ -116,7 +118,7 @@ class LibraryStore(context: Context) {
 
     fun addSearch(query: String) {
         val q = query.trim()
-        if (q.length < 2) return
+        if (q.isEmpty()) return
         val next = (listOf(q) + _recentSearches.value.filterNot { it.equals(q, true) }).take(8)
         _recentSearches.value = next
         prefs.edit().putString(KEY_SEARCHES, JSONArray(next).toString()).apply()
@@ -125,6 +127,16 @@ class LibraryStore(context: Context) {
     fun clearSearches() {
         _recentSearches.value = emptyList()
         prefs.edit().remove(KEY_SEARCHES).apply()
+    }
+
+    // ---- User ratings (thumbs) ----
+
+    fun userRating(id: Int, mediaType: String): Int = ratings["${mediaType}_$id"] ?: 0
+
+    fun setUserRating(id: Int, mediaType: String, value: Int) {
+        val key = "${mediaType}_$id"
+        if (value == 0) ratings.remove(key) else ratings[key] = value
+        saveRatings()
     }
 
     // ---- Provider health ----
@@ -152,6 +164,7 @@ class LibraryStore(context: Context) {
         _history.value = emptyList()
         _recentSearches.value = emptyList()
         stats = mutableMapOf()
+        ratings = mutableMapOf()
     }
 
     // ---- Persistence ----
@@ -194,6 +207,19 @@ class LibraryStore(context: Context) {
         map
     }.getOrDefault(mutableMapOf())
 
+    private fun loadRatings(): MutableMap<String, Int> = runCatching {
+        val obj = JSONObject(prefs.getString(KEY_RATINGS, "{}") ?: "{}")
+        val map = mutableMapOf<String, Int>()
+        obj.keys().forEach { key -> map[key] = obj.optInt(key) }
+        map
+    }.getOrDefault(mutableMapOf())
+
+    private fun saveRatings() {
+        val obj = JSONObject()
+        ratings.forEach { (key, value) -> obj.put(key, value) }
+        prefs.edit().putString(KEY_RATINGS, obj.toString()).apply()
+    }
+
     private fun saveStats() {
         val obj = JSONObject()
         stats.forEach { (key, s) ->
@@ -211,5 +237,6 @@ class LibraryStore(context: Context) {
         const val KEY_HISTORY = "history"
         const val KEY_SEARCHES = "searches"
         const val KEY_STATS = "provider_stats"
+        const val KEY_RATINGS = "user_ratings"
     }
 }

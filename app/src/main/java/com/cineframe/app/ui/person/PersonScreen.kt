@@ -18,25 +18,21 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
@@ -44,9 +40,10 @@ import com.cineframe.app.data.MediaItem
 import com.cineframe.app.ui.components.EmptyState
 import com.cineframe.app.ui.components.ErrorState
 import com.cineframe.app.ui.components.MediaCard
-import com.cineframe.app.ui.components.SectionHeader
-import com.cineframe.app.ui.components.ShimmerBox
+import com.cineframe.app.ui.components.PlaceholderBlock
+import com.cineframe.app.ui.components.ProgramHeader
 import com.cineframe.app.ui.theme.Black
+import com.cineframe.app.ui.theme.CardShape
 import com.cineframe.app.ui.theme.SurfaceHigh
 import com.cineframe.app.ui.theme.TextMuted
 import com.cineframe.app.ui.theme.TextPrimary
@@ -67,46 +64,17 @@ fun PersonScreen(
             .background(Black)
             .statusBarsPadding(),
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier
-                    .padding(start = 4.dp)
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(SurfaceHigh),
-                contentAlignment = Alignment.Center,
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back",
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-            }
-            Text(
-                "Person",
-                style = MaterialTheme.typography.titleLarge,
-                color = TextPrimary,
-                modifier = Modifier.padding(start = 10.dp),
-            )
-        }
+        ProgramHeader("Cast & credits", onBack = onBack)
 
         when {
             state.loading -> Column(Modifier.padding(20.dp)) {
-                ShimmerBox(
+                PlaceholderBlock(
                     Modifier
                         .size(110.dp),
                     corner = 16,
                 )
                 Spacer(Modifier.height(16.dp))
-                ShimmerBox(
+                PlaceholderBlock(
                     Modifier
                         .fillMaxWidth(0.6f)
                         .height(26.dp),
@@ -116,7 +84,7 @@ fun PersonScreen(
             state.error != null && person == null -> ErrorState(state.error, onRetry)
 
             person != null -> LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
+                columns = GridCells.Adaptive(100.dp),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -127,12 +95,19 @@ fun PersonScreen(
                 }
                 if (person.biography.isNotBlank()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text(
+                        var expanded by rememberSaveable(person.id) { mutableStateOf(false) }
+                        var clipped by remember(person.id) { mutableStateOf(false) }
+                        Column { Text(
                             person.biography,
+                            maxLines = if (expanded) Int.MAX_VALUE else 3,
+                            overflow = TextOverflow.Ellipsis,
+                            onTextLayout = { if (!expanded) clipped = it.hasVisualOverflow },
                             color = TextPrimary.copy(alpha = 0.86f),
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(top = 4.dp),
                         )
+                        if (clipped || expanded) TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Show less" else "Read biography") }
+                        }
                     }
                 }
                 if (person.filmography.isNotEmpty()) {
@@ -171,7 +146,7 @@ private fun PersonHeader(person: com.cineframe.app.data.PersonDetail, profileUrl
         Box(
             Modifier
                 .size(104.dp)
-                .clip(RoundedCornerShape(18.dp))
+                .clip(CardShape)
                 .background(SurfaceHigh),
             contentAlignment = Alignment.Center,
         ) {

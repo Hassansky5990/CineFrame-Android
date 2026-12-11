@@ -3,7 +3,6 @@ package com.cineframe.app.ui.onboarding
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,11 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -36,18 +33,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.cineframe.app.ui.components.FrameMark
 import com.cineframe.app.ui.theme.Black
+import com.cineframe.app.ui.theme.CardShape
 import com.cineframe.app.ui.theme.Hairline
-import com.cineframe.app.ui.theme.Red
+import com.cineframe.app.ui.theme.PillShape
+import com.cineframe.app.ui.theme.PlateInk
 import com.cineframe.app.ui.theme.TextMuted
 import com.cineframe.app.ui.theme.TextPrimary
+import com.cineframe.app.ui.theme.Ticket
 
 @Composable
 fun OnboardingScreen(onStart: (apiKey: String, baseUrl: String) -> Unit) {
@@ -66,40 +65,24 @@ fun OnboardingScreen(onStart: (apiKey: String, baseUrl: String) -> Unit) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp),
     ) {
-        Spacer(Modifier.height(80.dp))
-        Box(
-            Modifier
-                .size(64.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(Red),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.Rounded.PlayArrow,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(42.dp),
-            )
-        }
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(28.dp))
+        FrameMark(Modifier.size(56.dp), Ticket)
+        Spacer(Modifier.height(14.dp))
         Text(
-            "cineframe",
+            "CineFrame",
             color = TextPrimary,
-            fontSize = 38.sp,
-            fontWeight = FontWeight.Black,
-            letterSpacing = (-1.6).sp,
+            style = MaterialTheme.typography.displayLarge,
         )
         Text(
-            "Movies, series and anime. One app, every screen.",
+            "Find a film, save it for later or pick up a series where you left off.",
             color = TextMuted,
             style = MaterialTheme.typography.bodyLarge,
         )
-        Spacer(Modifier.height(36.dp))
-
-        Text("One-time setup", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(28.dp))
+        Text("Connect your catalog", color = TextPrimary, style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(6.dp))
         Text(
-            "CineFrame uses TMDB for posters, ratings and episode data. Grab a free API key and paste it here. It never leaves your phone.",
+            "Enter a TMDB API key to load titles, artwork and episodes. Your watchlist stays on this device.",
             color = TextMuted,
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -111,7 +94,7 @@ fun OnboardingScreen(onStart: (apiKey: String, baseUrl: String) -> Unit) {
             modifier = Modifier.fillMaxWidth(),
             label = { Text("TMDB API key") },
             singleLine = true,
-            shape = RoundedCornerShape(16.dp),
+            shape = CardShape,
             visualTransformation = PasswordVisualTransformation(),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = TextPrimary,
@@ -130,7 +113,7 @@ fun OnboardingScreen(onStart: (apiKey: String, baseUrl: String) -> Unit) {
             }) {
                 Text("Get a free key from TMDB", color = TextPrimary)
                 Spacer(Modifier.size(4.dp))
-                Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(15.dp))
+                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(15.dp))
             }
         }
 
@@ -145,7 +128,7 @@ fun OnboardingScreen(onStart: (apiKey: String, baseUrl: String) -> Unit) {
                 label = { Text("API base URL") },
                 placeholder = { Text("https://api.themoviedb.org/3", color = TextMuted.copy(alpha = 0.5f)) },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = CardShape,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = TextPrimary,
                     unfocusedTextColor = TextPrimary,
@@ -165,15 +148,15 @@ fun OnboardingScreen(onStart: (apiKey: String, baseUrl: String) -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(54.dp),
-            shape = RoundedCornerShape(50),
+            shape = PillShape,
             colors = ButtonDefaults.buttonColors(
-                containerColor = Color.White,
-                contentColor = Black,
+                containerColor = Ticket,
+                contentColor = PlateInk,
                 disabledContainerColor = Color.White.copy(alpha = 0.14f),
                 disabledContentColor = TextMuted,
             ),
         ) {
-            Text("Start watching", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+            Text("Open CineFrame", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
         }
         Spacer(Modifier.height(8.dp))
         TextButton(onClick = { onStart("", "") }, modifier = Modifier.fillMaxWidth()) {

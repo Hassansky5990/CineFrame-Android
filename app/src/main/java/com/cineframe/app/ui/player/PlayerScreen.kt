@@ -1,6 +1,8 @@
 package com.cineframe.app.ui.player
 
 import android.annotation.SuppressLint
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.view.View
@@ -14,32 +16,34 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -58,8 +62,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -69,26 +73,33 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.app.PictureInPictureModeChangedInfo
+import androidx.core.util.Consumer
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.cineframe.app.data.ProbeResult
 import com.cineframe.app.data.Providers
 import com.cineframe.app.ui.theme.Black
+import com.cineframe.app.ui.theme.CardShape
 import com.cineframe.app.ui.theme.Green
+import com.cineframe.app.ui.theme.Iris
+import com.cineframe.app.ui.theme.PillShape
 import com.cineframe.app.ui.theme.Red
+import com.cineframe.app.ui.theme.SoftShape
 import com.cineframe.app.ui.theme.Surface
 import com.cineframe.app.ui.theme.SurfaceHigh
 import com.cineframe.app.ui.theme.TextMuted
 import com.cineframe.app.ui.theme.TextPrimary
+import com.cineframe.app.ui.theme.TinyShape
 
 @OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled")
@@ -96,12 +107,12 @@ import com.cineframe.app.ui.theme.TextPrimary
 fun PlayerScreen(
     state: PlayerState,
     onBack: () -> Unit,
-    onPageStarted: () -> Unit,
-    onPageFinished: () -> Unit,
-    onWebError: () -> Unit,
-    onProgress: (Int, Int) -> Unit,
-    onHeartbeat: () -> Unit,
-    onPlaybackEnded: () -> Unit,
+    onPageFinished: (Int) -> Unit,
+    onWebError: (Int) -> Unit,
+    onProgress: (Int, Int, Int) -> Unit,
+    onHeartbeat: (Int) -> Unit,
+    onPlaybackEnded: (Int) -> Unit,
+    onNextServer: () -> Unit,
     onRetry: () -> Unit,
     onOpenProviderSheet: () -> Unit,
     onCloseProviderSheet: () -> Unit,
@@ -112,6 +123,15 @@ fun PlayerScreen(
     onSaveProgress: () -> Unit,
 ) {
     val context = LocalContext.current
+    val activity = remember(context) {
+        generateSequence<Context>(context) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<ComponentActivity>().firstOrNull()
+    }
+    var inPip by remember(activity) { mutableStateOf(activity?.isInPictureInPictureMode == true) }
+    DisposableEffect(activity) {
+        val observer = Consumer<PictureInPictureModeChangedInfo> { inPip = it.isInPictureInPictureMode }
+        activity?.addOnPictureInPictureModeChangedListener(observer)
+        onDispose { activity?.removeOnPictureInPictureModeChangedListener(observer) }
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     var webView by remember { mutableStateOf<WebView?>(null) }
     var customView by remember { mutableStateOf<View?>(null) }
@@ -136,7 +156,7 @@ fun PlayerScreen(
     }
 
     DisposableEffect(customView) {
-        val window = (context as? android.app.Activity)?.window
+        val window = activity?.window
         if (window != null) {
             val controller = WindowCompat.getInsetsController(window, window.decorView)
             if (customView != null) {
@@ -148,7 +168,6 @@ fun PlayerScreen(
         }
         onDispose {
             if (customView != null) {
-                val window = (context as? android.app.Activity)?.window
                 if (window != null) WindowCompat.getInsetsController(window, window.decorView)
                     .show(WindowInsetsCompat.Type.systemBars())
             }
@@ -160,7 +179,7 @@ fun PlayerScreen(
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> {
                     onSaveProgress()
-                    webView?.onPause()
+                    if (activity?.isInPictureInPictureMode != true) webView?.onPause()
                 }
                 Lifecycle.Event.ON_RESUME -> webView?.onResume()
                 else -> Unit
@@ -170,204 +189,217 @@ fun PlayerScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    DisposableEffect(state.url, state.webLoading, state.allFailed, state.waitingForNetwork) {
+        val container = (context.applicationContext as? com.cineframe.app.CineFrameApplication)?.container
+        container?.pipEligible = state.url.isNotBlank() && !state.webLoading && !state.allFailed && !state.waitingForNetwork
+        onDispose { container?.pipEligible = false }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             exitFullscreen()
-            webView?.stopLoading()
-            webView?.destroy()
-            webView = null
+            onSaveProgress()
         }
     }
 
-    Box(
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .background(Black)
     ) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                WebView(ctx).apply {
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                    )
-                    setBackgroundColor(android.graphics.Color.BLACK)
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    settings.databaseEnabled = true
-                    settings.mediaPlaybackRequiresUserGesture = false
-                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                    settings.javaScriptCanOpenWindowsAutomatically = true
-                    settings.setSupportMultipleWindows(false)
-                    settings.cacheMode = WebSettings.LOAD_DEFAULT
-                    settings.loadWithOverviewMode = true
-                    settings.useWideViewPort = true
-                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+        val portrait = maxHeight > maxWidth && maxHeight >= 450.dp && !inPip
+        val showChrome = !inPip && customView == null
+        val showError = state.allFailed || state.waitingForNetwork || (state.error != null && state.url.isBlank())
+        Column(Modifier.fillMaxSize()) {
+            if (showChrome) TopBar(
+                title = if (portrait) "Screening room" else state.title.ifBlank { "Player" },
+                subtitle = if (portrait) "" else state.providerLabel,
+                onBack = { onSaveProgress(); onBack() }, onTune = onOpenProviderSheet,
+            )
+            Box(if (portrait && !showError) Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)
+                else Modifier.fillMaxWidth().weight(1f).background(Color.Black)) {
+                if (state.url.isNotBlank() && !showError) key(state.attempt) {
+                    val attempt = state.attempt
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { ctx ->
+                            WebView(ctx).apply {
+                                layoutParams = ViewGroup.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                )
+                                setBackgroundColor(android.graphics.Color.BLACK)
+                                settings.javaScriptEnabled = true
+                                settings.domStorageEnabled = true
+                                settings.databaseEnabled = true
+                                settings.mediaPlaybackRequiresUserGesture = false
+                                settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                settings.allowFileAccess = false
+                                settings.allowContentAccess = false
+                                settings.javaScriptCanOpenWindowsAutomatically = false
+                                settings.setSupportMultipleWindows(false)
+                                settings.cacheMode = WebSettings.LOAD_DEFAULT
+                                settings.loadWithOverviewMode = true
+                                settings.useWideViewPort = true
+                                CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 
-                    addJavascriptInterface(object {
-                        @JavascriptInterface
-                        fun post(seconds: Int, duration: Int) {
-                            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                onProgress(seconds, duration)
-                            }
-                        }
-
-                        @JavascriptInterface
-                        fun alive(duration: Int) {
-                            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                onHeartbeat()
-                            }
-                        }
-
-                        @JavascriptInterface
-                        fun ended() {
-                            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                onPlaybackEnded()
-                            }
-                        }
-                    }, "CFBridge")
-
-                    webViewClient = object : WebViewClient() {
-                        override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                            onPageStarted()
-                        }
-
-                        override fun onPageFinished(view: WebView?, url: String?) {
-                            onPageFinished()
-                            view?.evaluateJavascript(PROGRESS_JS, null)
-                        }
-
-                        override fun onReceivedError(
-                            view: WebView?,
-                            request: WebResourceRequest?,
-                            error: WebResourceError?,
-                        ) {
-                            if (request?.isForMainFrame == true) onWebError()
-                        }
-
-                        override fun onReceivedSslError(
-                            view: WebView?,
-                            handler: android.webkit.SslErrorHandler?,
-                            error: android.net.http.SslError?,
-                        ) {
-                            handler?.cancel()
-                            onWebError()
-                        }
-
-                        override fun shouldOverrideUrlLoading(
-                            view: WebView?,
-                            request: WebResourceRequest?,
-                        ): Boolean {
-                            val uri = request?.url ?: return false
-                            val scheme = uri.scheme ?: return false
-                            return when (scheme) {
-                                "http", "https" -> false
-                                "intent" -> {
-                                    runCatching {
-                                        context.startActivity(Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME))
+                                val main = android.os.Handler(android.os.Looper.getMainLooper())
+                                addJavascriptInterface(object {
+                                    @JavascriptInterface
+                                    fun post(seconds: Int, duration: Int) {
+                                        main.post {
+                                            onProgress(attempt, seconds, duration)
+                                        }
                                     }
-                                    true
+
+                                    @JavascriptInterface
+                                    fun alive() {
+                                        main.post {
+                                            onHeartbeat(attempt)
+                                        }
+                                    }
+
+                                    @JavascriptInterface
+                                    fun ended() {
+                                        main.post {
+                                            onPlaybackEnded(attempt)
+                                        }
+                                    }
+                                }, "CFBridge")
+
+                                webViewClient = object : WebViewClient() {
+                                    override fun onPageFinished(view: WebView?, url: String?) {
+                                        onPageFinished(attempt)
+                                        view?.evaluateJavascript(PROGRESS_JS, null)
+                                    }
+
+                                    override fun onReceivedError(
+                                        view: WebView?,
+                                        request: WebResourceRequest?,
+                                        error: WebResourceError?,
+                                    ) {
+                                        if (request?.isForMainFrame == true) onWebError(attempt)
+                                    }
+
+                                    override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, response: android.webkit.WebResourceResponse?) {
+                                        if (request?.isForMainFrame == true && (response?.statusCode ?: 0) >= 400) onWebError(attempt)
+                                    }
+
+                                    override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
+                                        onWebError(attempt)
+                                        return true
+                                    }
+
+                                    override fun onReceivedSslError(
+                                        view: WebView?,
+                                        handler: android.webkit.SslErrorHandler?,
+                                        error: android.net.http.SslError?,
+                                    ) {
+                                        handler?.cancel()
+                                        if (error?.url == view?.url || error?.url == state.url) onWebError(attempt)
+                                    }
+
+                                    override fun shouldOverrideUrlLoading(
+                                        view: WebView?,
+                                        request: WebResourceRequest?,
+                                    ): Boolean {
+                                        return request?.url?.scheme != "https"
+                                    }
                                 }
-                                else -> {
-                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
-                                    true
+
+                                webChromeClient = object : WebChromeClient() {
+                                    override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                                        if (customView != null) {
+                                            callback?.onCustomViewHidden()
+                                            return
+                                        }
+                                        customView = view
+                                        customCallback = callback
+                                    }
+
+                                    override fun onHideCustomView() {
+                                        customView = null
+                                        customCallback = null
+                                    }
+
+                                    override fun onPermissionRequest(request: android.webkit.PermissionRequest?) {
+                                        request?.deny()
+                                    }
                                 }
+
+                                webView = this
+                                loadUrl(state.url)
                             }
-                        }
-                    }
-
-                    webChromeClient = object : WebChromeClient() {
-                        override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
-                            if (customView != null) {
-                                callback?.onCustomViewHidden()
-                                return
-                            }
-                            customView = view
-                            customCallback = callback
-                        }
-
-                        override fun onHideCustomView() {
-                            customView = null
-                            customCallback = null
-                        }
-
-                        override fun onPermissionRequest(request: android.webkit.PermissionRequest?) {
-                            if (request != null) request.grant(request.resources)
-                        }
-                    }
-
-                    webView = this
+                        },
+                        onReset = null,
+                        onRelease = { view ->
+                            if (webView === view) { exitFullscreen(); webView = null }
+                            view.stopLoading()
+                            view.removeJavascriptInterface("CFBridge")
+                            view.webChromeClient = null
+                            view.webViewClient = WebViewClient()
+                            view.destroy()
+                        },
+                    )
                 }
-            },
-            update = { },
-        )
 
-        LaunchedEffect(state.url) {
-            if (state.url.isNotBlank() && webView?.url != state.url) {
-                webView?.loadUrl(state.url)
+                if (state.booting || (state.webLoading && state.error == null)) {
+                    CircularProgressIndicator(
+                        color = Color.White,
+                        strokeWidth = 2.5.dp,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .size(32.dp),
+                    )
+                }
+
+                if (showError) {
+                    Column(
+                        Modifier
+                            .align(Alignment.Center)
+                            .padding(28.dp)
+                            .clip(CardShape)
+                            .background(Surface)
+                            .padding(22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = Red, modifier = Modifier.size(34.dp))
+                        Spacer(Modifier.height(10.dp))
+                        Text(when { state.waitingForNetwork -> "Waiting for a connection"; state.item == null -> "Couldn’t open this title"; else -> "No server responded" }, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            state.error ?: "The player will reconnect when you’re online.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextMuted,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        if (!state.waitingForNetwork) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = onRetry,
+                                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Black),
+                                shape = PillShape,
+                            ) { Text("Retry", fontWeight = FontWeight.Bold) }
+                            if (state.url.isNotBlank()) TextButton(onClick = onOpenProviderSheet) { Text("Choose server", color = Iris) }
+                        }
+                    }
+                }
             }
-        }
-        LaunchedEffect(state.reloadToken) {
-            if (state.reloadToken > 0) webView?.reload()
-        }
-
-        if (customView == null) {
-            TopBar(
-                title = state.title.ifBlank { "Player" },
-                subtitle = buildString {
-                    if (state.seasons.isNotEmpty()) append("S${state.season} E${state.episode}  ·  ")
-                    append(state.providerLabel)
-                },
-                onBack = {
-                    onSaveProgress()
-                    onBack()
-                },
-                onTune = onOpenProviderSheet,
-            )
-        }
-
-        if (state.booting || (state.webLoading && state.error == null)) {
-            CircularProgressIndicator(
-                color = Color.White,
-                strokeWidth = 2.5.dp,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(32.dp),
-            )
-        }
-
-        if (state.allFailed || (state.error != null && state.url.isBlank())) {
-            Column(
-                Modifier
-                    .align(Alignment.Center)
-                    .padding(28.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Surface)
-                    .padding(22.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = Red, modifier = Modifier.size(34.dp))
-                Spacer(Modifier.height(10.dp))
-                Text("No server responded", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    state.error ?: "The embed services are unreachable right now.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextMuted,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
-                Spacer(Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = onRetry,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Black),
-                        shape = RoundedCornerShape(50),
-                    ) { Text("Retry", fontWeight = FontWeight.Bold) }
-                    TextButton(onClick = {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(state.url))) }
-                    }) { Text("Open in browser", color = TextMuted) }
+            if (portrait && showChrome && !showError) Column(Modifier.fillMaxWidth().navigationBarsPadding()
+                .verticalScroll(rememberScrollState()).padding(20.dp)) {
+                Text(state.title.ifBlank { "Opening title…" }, color = TextPrimary, style = MaterialTheme.typography.displayMedium)
+                if (state.item?.isTv == true) Text("Season ${state.season}, episode ${state.episode}", color = TextMuted)
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Playback server", color = TextMuted, style = MaterialTheme.typography.labelMedium)
+                        Text(state.providerLabel.ifBlank { "Connecting…" }, color = TextPrimary, style = MaterialTheme.typography.titleMedium)
+                    }
+                    TextButton(enabled = state.item != null, onClick = onOpenProviderSheet) { Text("Change server") }
                 }
+                if (state.offerNext) TextButton(onClick = onNextServer) { Text("Video not starting? Try next server") }
+            } else if (state.offerNext && showChrome && !showError) {
+                TextButton(onClick = onNextServer, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Video not starting? Try next server") }
             }
         }
 
@@ -376,7 +408,7 @@ fun PlayerScreen(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .padding(horizontal = 20.dp, vertical = 30.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(SoftShape)
                     .background(Color(0xE61F1F26))
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
@@ -421,6 +453,39 @@ fun PlayerScreen(
 }
 
 @Composable
+private fun SignalBars(probe: ProbeResult?) {
+    val filled = when {
+        probe == null -> 0
+        !probe.reachable -> 0
+        probe.latencyMs < 300 -> 4
+        probe.latencyMs < 800 -> 3
+        probe.latencyMs < 1600 -> 2
+        else -> 1
+    }
+    val color = when {
+        probe == null -> TextMuted.copy(alpha = 0.35f)
+        !probe.reachable -> Red
+        filled >= 3 -> Green
+        filled == 2 -> Color(0xFFF5C518)
+        else -> Red
+    }
+    Row(
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        listOf(5, 8, 11, 14).forEachIndexed { index, heightDp ->
+            Box(
+                Modifier
+                    .width(3.dp)
+                    .height(heightDp.dp)
+                    .clip(TinyShape)
+                    .background(if (index < filled) color else color.copy(alpha = 0.25f))
+            )
+        }
+    }
+}
+
+@Composable
 private fun TopBar(
     title: String,
     subtitle: String,
@@ -450,7 +515,7 @@ private fun TopBar(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
+            if (subtitle.isNotEmpty()) Text(
                 subtitle,
                 color = TextMuted,
                 style = MaterialTheme.typography.labelMedium,
@@ -479,10 +544,10 @@ private fun PlayerSheet(
             .verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, bottom = 32.dp),
     ) {
-        Text("Playback", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+        Text("Playback servers", style = MaterialTheme.typography.displayMedium, color = TextPrimary)
         Spacer(Modifier.height(4.dp))
         Text(
-            "Switch servers if one is slow, or run a live check from this device.",
+            "Choose another player, or check which servers respond from your connection.",
             style = MaterialTheme.typography.bodyMedium,
             color = TextMuted,
         )
@@ -514,12 +579,12 @@ private fun PlayerSheet(
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Servers", style = MaterialTheme.typography.titleMedium, color = TextPrimary, modifier = Modifier.weight(1f))
-            TextButton(onClick = onRunDiagnostics, enabled = !state.diagnosticsRunning) {
-                Text(if (state.diagnosticsRunning) "Checking…" else "Run network check", color = TextMuted)
+            TextButton(onClick = onRunDiagnostics, enabled = state.item != null && !state.diagnosticsRunning && !state.waitingForNetwork) {
+                Text(if (state.diagnosticsRunning) "Checked ${state.diagnostics.size}/${Providers.defaultOrder.size}" else "Check connections", color = Iris)
             }
         }
 
-        val diagnostics: Map<String, ProbeResult> = state.diagnostics?.associate { it.provider to it } ?: emptyMap()
+        val diagnostics = remember(state.diagnostics) { state.diagnostics.associateBy { it.provider } }
 
         Providers.allProviders().forEach { provider ->
             val current = provider.id == state.provider
@@ -527,24 +592,17 @@ private fun PlayerSheet(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(SoftShape)
                     .background(if (current) SurfaceHigh else Color.Transparent)
-                    .clickable { onSwitchProvider(provider.id) }
+                    .then(
+                        if (current) Modifier.border(1.dp, Iris, SoftShape)
+                        else Modifier
+                    )
+                    .clickable(role = Role.RadioButton) { onSwitchProvider(provider.id) }.heightIn(min = 48.dp)
                     .padding(horizontal = 12.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(
-                            when {
-                                probe == null -> TextMuted.copy(alpha = 0.4f)
-                                probe.reachable -> Green
-                                else -> Red
-                            }
-                        )
-                )
+                SignalBars(probe)
                 Spacer(Modifier.width(12.dp))
                 Text(
                     provider.label,
@@ -555,7 +613,7 @@ private fun PlayerSheet(
                 )
                 if (probe != null) {
                     Text(
-                        if (probe.reachable) "${probe.latencyMs} ms" else "unreachable",
+                        when { probe.reachable -> "Responded · ${probe.latencyMs} ms"; probe.status != null -> "HTTP ${probe.status}"; else -> "No response" },
                         color = if (probe.reachable) TextMuted else Red,
                         style = MaterialTheme.typography.labelMedium,
                     )
@@ -576,17 +634,17 @@ private fun PlayerSheet(
                 Spacer(Modifier.width(5.dp))
                 Text("Reload", color = TextMuted)
             }
-            TextButton(onClick = onOpenExternal) {
-                Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = TextMuted, modifier = Modifier.size(17.dp))
+            TextButton(onClick = onOpenExternal, enabled = state.url.isNotBlank()) {
+                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = TextMuted, modifier = Modifier.size(17.dp))
                 Spacer(Modifier.width(5.dp))
                 Text("Open in browser", color = TextMuted)
             }
         }
 
-        if (state.diagnostics != null && state.diagnostics.isNotEmpty()) {
+        if (state.diagnostics.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
             Text(
-                "Latency is measured from your network, so it reflects what you'd actually get. Servers that fail are moved down the ladder automatically.",
+                "A response means the server’s page opened. Playback availability depends on the title.",
                 style = MaterialTheme.typography.labelMedium,
                 color = TextMuted.copy(alpha = 0.8f),
             )
@@ -613,7 +671,7 @@ private const val PROGRESS_JS = """
       }
       if (v && v.readyState >= 1 && !v.__cfAlive) {
         v.__cfAlive = true;
-        try { CFBridge.alive(Math.floor(v.duration || 0)); } catch(e){}
+        try { CFBridge.alive(); } catch(e){}
       }
       if (v && !v.__cfTagged) {
         v.__cfTagged = true;
