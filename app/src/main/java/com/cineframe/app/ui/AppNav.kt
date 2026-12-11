@@ -7,6 +7,15 @@ import android.net.Network
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,7 +29,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BookmarkBorder
-import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Theaters
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -40,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -71,16 +81,12 @@ import com.cineframe.app.ui.search.SearchScreen
 import com.cineframe.app.ui.search.SearchViewModel
 import com.cineframe.app.ui.settings.SettingsScreen
 import com.cineframe.app.ui.settings.SettingsViewModel
-import com.cineframe.app.ui.theme.Black
-import com.cineframe.app.ui.theme.Hairline
-import com.cineframe.app.ui.theme.Iris
-import com.cineframe.app.ui.theme.Surface
-import com.cineframe.app.ui.theme.TextMuted
+import com.cineframe.app.ui.theme.*
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
 
 private val tabs = listOf(
-    Tab("home", "Program", Icons.Rounded.Home),
+    Tab("home", "Discover", Icons.Rounded.Theaters),
     Tab("search", "Search", Icons.Rounded.Search),
     Tab("library", "Library", Icons.Rounded.BookmarkBorder),
 )
@@ -92,7 +98,10 @@ fun CineFrameRoot() {
     val nav = rememberNavController()
     val backStackEntry by nav.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route
-    val showBar = tabs.any { it.route == route }
+    val tabRoute = tabs.any { it.route == route }
+    val showBar = tabRoute && !(route == "search" && WindowInsets.ime.getBottom(LocalDensity.current) > 0)
+    val inPlayer = route?.startsWith("player/") == true
+    SystemBarTone(inPlayer)
 
     LaunchedEffect(Unit) {
         container.incomingIntents.collect { intent ->
@@ -125,12 +134,12 @@ fun CineFrameRoot() {
     }
 
     Scaffold(
-        containerColor = Black,
+        containerColor = if (inPlayer) Stage else CanvasColor,
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
         bottomBar = {
             Column {
                 if (!online) {
-                    OfflineBanner()
+                    if (inPlayer) AuditoriumTheme { OfflineBanner() } else OfflineBanner()
                 }
                 if (showBar) {
                 CFBottomBar(current = route) { target ->
@@ -144,10 +153,13 @@ fun CineFrameRoot() {
             }
         },
     ) { innerPadding ->
+        Box(Modifier.fillMaxSize().padding(innerPadding).then(if (inPlayer) Modifier else
+            Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))), contentAlignment = Alignment.TopCenter) {
         NavHost(
             navController = nav,
             startDestination = if (container.settings.isConfigured || container.settings.onboardingDone) "home" else "onboarding",
-            modifier = Modifier.padding(innerPadding),
+            modifier = Modifier.then(if (inPlayer) Modifier else Modifier.widthIn(max = 960.dp))
+                .fillMaxSize().then(if (!tabRoute && !inPlayer) Modifier.navigationBarsPadding() else Modifier),
         ) {
             composable("onboarding") {
                 OnboardingScreen { apiKey, baseUrl ->
@@ -172,7 +184,7 @@ fun CineFrameRoot() {
                     onOpenDetail = { nav.navigate("detail/${it.mediaType}/${it.id}") },
                     onSeeAll = { route -> nav.navigate("browse/$route") },
                     onPlay = { item ->
-                        if (item.isTv) nav.navigate("detail/tv/${item.id}")
+                        if (item.isTv) nav.navigate("detail/tv/${item.id}?episodes=true")
                         else nav.navigate("player/movie/${item.id}/1/1")
                     },
                     onResume = { entry ->
@@ -220,6 +232,7 @@ fun CineFrameRoot() {
                 val state by vm.state.collectAsStateWithLifecycle()
                 BrowseScreen(
                     state = state,
+                    mode = mode,
                     posterUrl = { container.catalog.posterUrl(it) },
                     onBack = { nav.popBackStack() },
                     onOpenDetail = { nav.navigate("detail/${it.mediaType}/${it.id}") },
@@ -270,10 +283,11 @@ fun CineFrameRoot() {
             }
 
             composable(
-                route = "detail/{type}/{id}",
+                route = "detail/{type}/{id}?episodes={episodes}",
                 arguments = listOf(
                     navArgument("type") { type = NavType.StringType },
                     navArgument("id") { type = NavType.IntType },
+                    navArgument("episodes") { type = NavType.BoolType; defaultValue = false },
                 ),
                 deepLinks = listOf(navDeepLink { uriPattern = "cineframe://open/detail/{type}/{id}" }),
             ) { entry ->
@@ -286,6 +300,7 @@ fun CineFrameRoot() {
                 val state by vm.state.collectAsStateWithLifecycle()
                 DetailScreen(
                     state = state,
+                    openEpisodes = entry.arguments?.getBoolean("episodes") == true,
                     posterUrl = { container.catalog.posterUrl(it) },
                     backdropUrl = { container.catalog.backdropUrl(it) },
                     profileUrl = { container.catalog.profileUrl(it) },
@@ -347,7 +362,7 @@ fun CineFrameRoot() {
                 )
                 val state by vm.state.collectAsStateWithLifecycle()
                 LaunchedEffect(online) { vm.setOnline(online) }
-                PlayerScreen(
+                AuditoriumTheme { PlayerScreen(
                     state = state,
                     onBack = { nav.popBackStack() },
                     onNextServer = vm::nextServer,
@@ -364,18 +379,19 @@ fun CineFrameRoot() {
                     onNextEpisode = vm::nextEpisode,
                     onPreviousEpisode = vm::previousEpisode,
                     onSaveProgress = vm::saveProgressNow,
-                )
+                ) }
             }
+        }
         }
     }
 }
 
 @Composable
 private fun CFBottomBar(current: String?, onSelect: (String) -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Surface).navigationBarsPadding()) {
+    Column(Modifier.fillMaxWidth().background(Enamel).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         HorizontalDivider(color = Hairline)
         Row(
-            Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 8.dp),
+            Modifier.widthIn(max = 540.dp).fillMaxWidth().selectableGroup().padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             tabs.forEach { tab ->
@@ -384,25 +400,14 @@ private fun CFBottomBar(current: String?, onSelect: (String) -> Unit) {
                     modifier = Modifier
                         .weight(1f)
                         .selectable(selected = active, role = Role.Tab) { if (!active) onSelect(tab.route) }
-                        .heightIn(min = 54.dp),
+                        .heightIn(min = 60.dp).padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                    verticalArrangement = Arrangement.Center,
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            tab.icon,
-                            contentDescription = null,
-                            tint = if (active) Iris else TextMuted,
-                            modifier = Modifier.size(19.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            tab.label,
-                            color = if (active) Iris else TextMuted,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
+                    Icon(tab.icon, contentDescription = null, tint = if (active) Plum else MutedInk, modifier = Modifier.size(21.dp))
+                    Text(tab.label, color = if (active) Plum else MutedInk, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                        style = MaterialTheme.typography.labelMedium)
+                    Box(Modifier.padding(top = 2.dp).size(18.dp, 2.dp).background(if (active) Plum else Color.Transparent, PillShape))
                 }
             }
         }
@@ -414,7 +419,7 @@ private fun OfflineBanner() {
     Box(
         Modifier
             .fillMaxWidth()
-            .background(Surface)
+            .background(SurfaceHigh)
             .padding(vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -423,12 +428,12 @@ private fun OfflineBanner() {
                 Modifier
                     .size(8.dp)
                     .clip(androidx.compose.foundation.shape.CircleShape)
-                    .background(Iris)
+                    .background(Accent)
             )
             Spacer(Modifier.width(8.dp))
             Text(
                 "You're offline",
-                color = Color.White,
+                color = TextPrimary,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
             )

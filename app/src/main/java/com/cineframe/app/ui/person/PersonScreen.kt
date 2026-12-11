@@ -1,191 +1,73 @@
 package com.cineframe.app.ui.person
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
-import coil.compose.AsyncImagePainter
 import com.cineframe.app.data.MediaItem
-import com.cineframe.app.ui.components.EmptyState
-import com.cineframe.app.ui.components.ErrorState
-import com.cineframe.app.ui.components.MediaCard
-import com.cineframe.app.ui.components.PlaceholderBlock
-import com.cineframe.app.ui.components.ProgramHeader
-import com.cineframe.app.ui.theme.Black
-import com.cineframe.app.ui.theme.CardShape
-import com.cineframe.app.ui.theme.SurfaceHigh
-import com.cineframe.app.ui.theme.TextMuted
-import com.cineframe.app.ui.theme.TextPrimary
+import com.cineframe.app.ui.components.*
+import com.cineframe.app.ui.theme.*
 
 @Composable
-fun PersonScreen(
-    state: PersonState,
-    posterUrl: (String?) -> String?,
-    profileUrl: (String?) -> String?,
-    onBack: () -> Unit,
-    onOpenDetail: (MediaItem) -> Unit,
-    onRetry: () -> Unit,
-) {
+fun PersonScreen(state: PersonState, posterUrl: (String?) -> String?, profileUrl: (String?) -> String?,
+    onBack: () -> Unit, onOpenDetail: (MediaItem) -> Unit, onRetry: () -> Unit) {
     val person = state.person
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(Black)
-            .statusBarsPadding(),
-    ) {
-        ProgramHeader("Cast & credits", onBack = onBack)
-
+    Column(Modifier.fillMaxSize().background(Paper).statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            BackLink(onBack); Spacer(Modifier.weight(1f))
+            Text("Cast & credits", color = MutedInk, style = MaterialTheme.typography.labelMedium)
+        }
         when {
-            state.loading -> Column(Modifier.padding(20.dp)) {
-                PlaceholderBlock(
-                    Modifier
-                        .size(110.dp),
-                    corner = 16,
-                )
-                Spacer(Modifier.height(16.dp))
-                PlaceholderBlock(
-                    Modifier
-                        .fillMaxWidth(0.6f)
-                        .height(26.dp),
-                )
+            state.loading -> Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                PlaceholderBlock(Modifier.fillMaxWidth().height(160.dp)); PlaceholderBlock(Modifier.fillMaxWidth(.65f).height(20.dp))
             }
-
             state.error != null && person == null -> ErrorState(state.error, onRetry)
-
-            person != null -> LazyVerticalGrid(
-                columns = GridCells.Adaptive(100.dp),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
+            person != null -> LazyVerticalGrid(columns = GridCells.Adaptive(132.dp),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    PersonHeader(person = person, profileUrl = profileUrl(person.profilePath))
+                    Column(Modifier.fillMaxWidth().background(Blush, CardShape).padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        CreditPortrait(person.name, profileUrl(person.profilePath), Modifier.size(88.dp, 108.dp)
+                            .clip(RoundedCornerShape(topStart = 44.dp, topEnd = 44.dp, bottomStart = 8.dp, bottomEnd = 8.dp)))
+                        Text(person.name, Modifier.semantics { heading() }, color = Ink, style = MaterialTheme.typography.displayMedium, textAlign = TextAlign.Center)
+                        person.knownFor?.let { Text(it, color = Plum, style = MaterialTheme.typography.labelLarge) }
+                        val born = listOfNotNull(person.birthday?.let { "Born $it" }, person.placeOfBirth).joinToString(", ")
+                        if (born.isNotBlank()) Text(born, color = MutedInk, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                    }
                 }
-                if (person.biography.isNotBlank()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        var expanded by rememberSaveable(person.id) { mutableStateOf(false) }
-                        var clipped by remember(person.id) { mutableStateOf(false) }
-                        Column { Text(
-                            person.biography,
-                            maxLines = if (expanded) Int.MAX_VALUE else 3,
-                            overflow = TextOverflow.Ellipsis,
-                            onTextLayout = { if (!expanded) clipped = it.hasVisualOverflow },
-                            color = TextPrimary.copy(alpha = 0.86f),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
+                if (person.biography.isNotBlank()) item(span = { GridItemSpan(maxLineSpan) }) {
+                    var expanded by rememberSaveable(person.id) { mutableStateOf(false) }
+                    var clipped by remember(person.id) { mutableStateOf(false) }
+                    Column {
+                        Text(person.biography, color = Ink, style = MaterialTheme.typography.bodyLarge,
+                            maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
+                            onTextLayout = { if (!expanded) clipped = it.hasVisualOverflow })
                         if (clipped || expanded) TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Show less" else "Read biography") }
-                        }
                     }
                 }
                 if (person.filmography.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Column(Modifier.padding(start = 4.dp, top = 8.dp)) {
-                            Text("Filmography", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
-                            Text(
-                                "${person.filmography.size} titles",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TextMuted,
-                            )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Filmography", Modifier.weight(1f).semantics { heading() }, color = Ink, style = MaterialTheme.typography.titleLarge)
+                            Text("${person.filmography.size} titles", color = MutedInk, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                     items(person.filmography, key = { "${it.mediaType}-${it.id}" }) { item ->
-                        MediaCard(item = item, posterUrl = posterUrl(item.posterPath), onClick = { onOpenDetail(item) })
+                        MediaCard(item, posterUrl(item.posterPath)) { onOpenDetail(item) }
                     }
-                } else {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        EmptyState(
-                            title = "No filmography",
-                            message = "TMDB has no credits listed for this person yet.",
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PersonHeader(person: com.cineframe.app.data.PersonDetail, profileUrl: String?) {
-    var loaded by remember(person.id, person.profilePath) { mutableStateOf(false) }
-    val initials = person.name.split(" ").filter { it.isNotBlank() }
-        .take(2).joinToString("") { it.first().uppercaseChar().toString() }
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        Box(
-            Modifier
-                .size(104.dp)
-                .clip(CardShape)
-                .background(SurfaceHigh),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (!loaded) {
-                Text(
-                    initials,
-                    color = TextMuted,
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            AsyncImage(
-                model = profileUrl,
-                contentDescription = person.name,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-                onState = { state ->
-                    if (state is AsyncImagePainter.State.Success) loaded = true
-                },
-            )
-        }
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                person.name,
-                style = MaterialTheme.typography.headlineMedium,
-                color = TextPrimary,
-            )
-            person.knownFor?.let {
-                Spacer(Modifier.height(6.dp))
-                Text(it, color = TextMuted, style = MaterialTheme.typography.labelLarge)
-            }
-            person.birthday?.let {
-                Spacer(Modifier.height(10.dp))
-                Text("Born $it", color = TextMuted, style = MaterialTheme.typography.bodyMedium)
-            }
-            person.placeOfBirth?.let {
-                Spacer(Modifier.height(2.dp))
-                Text(it, color = TextMuted, style = MaterialTheme.typography.bodyMedium)
+                } else item(span = { GridItemSpan(maxLineSpan) }) { EmptyState("No filmography", "TMDB has no credits listed yet.") }
             }
         }
     }

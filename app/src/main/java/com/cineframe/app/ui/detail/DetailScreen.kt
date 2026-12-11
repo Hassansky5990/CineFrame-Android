@@ -2,493 +2,176 @@ package com.cineframe.app.ui.detail
 
 import android.content.Intent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.BookmarkBorder
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.ThumbDown
-import androidx.compose.material.icons.rounded.ThumbUp
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import coil.compose.AsyncImagePainter
+import com.cineframe.app.data.CastMember
 import com.cineframe.app.data.Episode
-import com.cineframe.app.data.MediaDetail
 import com.cineframe.app.data.MediaItem
-import com.cineframe.app.ui.components.ChoiceTab
-import com.cineframe.app.ui.components.ErrorState
-import com.cineframe.app.ui.components.MediaCard
-import com.cineframe.app.ui.components.PlaceholderBlock
-import com.cineframe.app.ui.components.RatingPill
-import com.cineframe.app.ui.components.SectionHeader
-import com.cineframe.app.ui.theme.Black
-import com.cineframe.app.ui.theme.Gold
-import com.cineframe.app.ui.theme.Plate
-import com.cineframe.app.ui.theme.PlateCaption
-import com.cineframe.app.ui.theme.PlateInk
-import com.cineframe.app.ui.theme.Red
-import com.cineframe.app.ui.theme.SmallShape
-import com.cineframe.app.ui.theme.SoftShape
-import com.cineframe.app.ui.theme.SurfaceHigh
-import com.cineframe.app.ui.theme.TextMuted
-import com.cineframe.app.ui.theme.TextPrimary
-import com.cineframe.app.ui.theme.Ticket
+import com.cineframe.app.ui.components.*
+import com.cineframe.app.ui.theme.*
+
+private enum class Notes(val label: String) { Story("Story"), Episodes("Episodes"), Cast("Cast") }
 
 @Composable
 fun DetailScreen(
     state: DetailState,
-    posterUrl: (String?) -> String?,
-    backdropUrl: (String?) -> String?,
-    profileUrl: (String?) -> String?,
-    stillUrl: (String?) -> String?,
-    onBack: () -> Unit,
-    onPlay: (season: Int, episode: Int) -> Unit,
-    onOpenDetail: (MediaItem) -> Unit,
-    onToggleWatchlist: () -> Unit,
-    onRate: (Int) -> Unit,
-    onSelectSeason: (Int) -> Unit,
-    onRetryEpisodes: () -> Unit,
-    onOpenPerson: (Int) -> Unit,
-    onOpenTrailer: (String) -> Unit,
-    onRetry: () -> Unit,
+    posterUrl: (String?) -> String?, backdropUrl: (String?) -> String?, profileUrl: (String?) -> String?, stillUrl: (String?) -> String?,
+    onBack: () -> Unit, onPlay: (Int, Int) -> Unit, onOpenDetail: (MediaItem) -> Unit, onToggleWatchlist: () -> Unit,
+    onRate: (Int) -> Unit, onSelectSeason: (Int) -> Unit, onRetryEpisodes: () -> Unit, onOpenPerson: (Int) -> Unit,
+    onOpenTrailer: (String) -> Unit, onRetry: () -> Unit,
+    openEpisodes: Boolean = false,
 ) {
     val detail = state.detail
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Black)
-    ) {
-        if (detail == null) {
-            if (state.error != null) {
-                Column(Modifier.fillMaxSize()) {
-                    Spacer(Modifier.height(80.dp))
-                    ErrorState(state.error, onRetry)
-                }
-            } else {
-                Column(Modifier.fillMaxSize()) {
-                    PlaceholderBlock(
-                        Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(16f / 9f),
-                        corner = 0,
-                    )
-                    Spacer(Modifier.height(18.dp))
-                    PlaceholderBlock(
-                        Modifier
-                            .padding(horizontal = 20.dp)
-                            .fillMaxWidth(0.6f)
-                            .height(28.dp),
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    PlaceholderBlock(
-                        Modifier
-                            .padding(horizontal = 20.dp)
-                            .fillMaxWidth(0.9f)
-                            .height(14.dp),
-                    )
-                }
-            }
-        } else {
-            DetailContent(
-                state = state,
-                detail = detail,
-                posterUrl = posterUrl,
-                backdropUrl = backdropUrl,
-                profileUrl = profileUrl,
-                stillUrl = stillUrl,
-                onPlay = onPlay,
-                onOpenDetail = onOpenDetail,
-                onToggleWatchlist = onToggleWatchlist,
-                onRate = onRate,
-                onSelectSeason = onSelectSeason,
-                onRetryEpisodes = onRetryEpisodes,
-                onOpenPerson = onOpenPerson,
-                onOpenTrailer = onOpenTrailer,
-            )
-        }
-
-        BackButton(onBack, Modifier.align(Alignment.TopStart))
-    }
-}
-
-@Composable
-private fun BackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {
-    Box(
-        modifier
-            .statusBarsPadding()
-            .padding(12.dp)
-            .size(48.dp)
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.55f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        IconButton(onClick = onBack) {
-            Icon(
-                Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = "Back",
-                tint = Color.White,
-                modifier = Modifier.size(22.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun DetailContent(
-    state: DetailState,
-    detail: MediaDetail,
-    posterUrl: (String?) -> String?,
-    backdropUrl: (String?) -> String?,
-    profileUrl: (String?) -> String?,
-    stillUrl: (String?) -> String?,
-    onPlay: (season: Int, episode: Int) -> Unit,
-    onOpenDetail: (MediaItem) -> Unit,
-    onToggleWatchlist: () -> Unit,
-    onRate: (Int) -> Unit,
-    onSelectSeason: (Int) -> Unit,
-    onRetryEpisodes: () -> Unit,
-    onOpenPerson: (Int) -> Unit,
-    onOpenTrailer: (String) -> Unit,
-) {
     val context = LocalContext.current
-    val history = state.history
-    val resumeEpisode = if (detail.item.isTv && history != null && history.season == state.selectedSeason) history.episode else 0
-    val playEpisode = resumeEpisode.takeIf { it > 0 } ?: 1
-
-    LazyColumn(
-        Modifier.fillMaxSize().navigationBarsPadding(),
-        contentPadding = PaddingValues(bottom = 40.dp),
-    ) {
-        item {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(if (detail.item.backdropPath == null) 3.4f else 2.2f).background(SurfaceHigh)
-            ) {
-                AsyncImage(
-                    model = backdropUrl(detail.item.backdropPath) ?: posterUrl(detail.item.posterPath),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                0f to Black.copy(alpha = 0.38f),
-                                0.65f to Color.Transparent,
-                            )
-                        )
-                )
-                Row(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .statusBarsPadding()
-                        .padding(top = 16.dp, end = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    CircleAction(
-                        icon = {
-                            Icon(
-                                if (state.inWatchlist) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                                contentDescription = if (state.inWatchlist) "Remove from watchlist" else "Add to watchlist",
-                                tint = if (state.inWatchlist) Ticket else Color.White,
-                                modifier = Modifier.size(21.dp),
-                            )
-                        },
-                        onClick = onToggleWatchlist,
-                    )
-                    CircleAction(
-                        icon = {
-                            Icon(
-                                Icons.Rounded.Share,
-                                contentDescription = "Share",
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        },
-                        onClick = {
-                            val type = if (detail.item.isTv) "tv" else "movie"
-                            val intent = Intent(Intent.ACTION_SEND).apply {
-                                this.type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, "https://www.themoviedb.org/$type/${detail.item.id}")
-                            }
-                            context.startActivity(Intent.createChooser(intent, "Share ${detail.item.title}"))
-                        },
-                    )
-                }
+    Column(Modifier.fillMaxSize().background(Paper).statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            BackLink(onBack)
+            Spacer(Modifier.weight(1f))
+            if (detail != null) IconButton(onClick = {
+                val type = if (detail.item.isTv) "tv" else "movie"
+                val share = Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, "https://www.themoviedb.org/$type/${detail.item.id}")
+                context.startActivity(Intent.createChooser(share, "Share ${detail.item.title}"))
+            }) { Icon(Icons.Rounded.Share, "Share", tint = Plum) }
+        }
+        if (detail == null) {
+            if (state.error != null) ErrorState(state.error, onRetry)
+            else Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                PlaceholderBlock(Modifier.fillMaxWidth(.65f).height(32.dp))
+                PlaceholderBlock(Modifier.fillMaxWidth().aspectRatio(2.2f))
             }
+            return@Column
         }
 
-        item {
-            Column(Modifier.fillMaxWidth().background(Plate).padding(horizontal = 20.dp, vertical = 16.dp)) {
-                val metadata = listOfNotNull(if (detail.item.isTv) "Series" else "Film", detail.item.year,
-                    detail.runtime?.let { if (detail.item.isTv) "$it min per episode" else "$it min" })
-                Text(metadata.joinToString("  /  "), color = PlateCaption, style = MaterialTheme.typography.labelMedium)
-                Text(
-                    detail.item.title,
-                    style = MaterialTheme.typography.displayLarge,
-                    color = PlateInk,
-                )
-                if (detail.genres.isNotEmpty()) {
-                    Text(detail.genres.joinToString(", ") { it.name }, color = PlateCaption, style = MaterialTheme.typography.bodyMedium)
+        val item = detail.item
+        val panels = buildList {
+            add(Notes.Story)
+            if (item.isTv && state.seasons.isNotEmpty()) add(Notes.Episodes)
+            if (detail.cast.isNotEmpty()) add(Notes.Cast)
+        }
+        var picked by rememberSaveable(item.mediaType, item.id, openEpisodes) {
+            mutableStateOf(if (openEpisodes && Notes.Episodes in panels) Notes.Episodes else Notes.Story)
+        }
+        val panel = picked.takeIf { it in panels } ?: Notes.Story
+        val history = state.history
+        val resume = history?.takeIf { item.isTv && it.season == state.selectedSeason && it.episode > 0 }
+        val playLabel = when {
+            resume != null -> "Resume S${resume.season} E${resume.episode}"
+            item.isTv -> "Play S${state.selectedSeason} E1"
+            (history?.progressSeconds ?: 0) > 0 -> "Resume film"
+            else -> "Play film"
+        }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+            item(key = "title") {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(listOfNotNull(if (item.isTv) "Series" else "Film", item.year, detail.runtime?.let {
+                        if (item.isTv) "$it min per episode" else "$it min" }).joinToString(", "), color = MutedInk,
+                        style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+                    Text(item.title, Modifier.semantics { heading() }, color = Ink, style = MaterialTheme.typography.displayLarge,
+                        textAlign = TextAlign.Center)
+                    if (detail.genres.isNotEmpty()) Text(detail.genres.joinToString(", ") { it.name }, color = MutedInk,
+                        style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
                 }
-                Spacer(Modifier.height(18.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = { onPlay(state.selectedSeason, playEpisode) },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = PlateInk, contentColor = Ticket),
-                        shape = SmallShape,
-                        contentPadding = PaddingValues(vertical = 14.dp),
-                    ) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(21.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            if (detail.item.isTv) {
-                                if (resumeEpisode > 0) "Resume S${state.selectedSeason} E$resumeEpisode"
-                                else "Play S${state.selectedSeason} E1"
-                             } else if ((history?.progressSeconds ?: 0) > 0) "Resume film" else "Play film",
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                    detail.trailer?.let { trailer ->
-                        OutlinedButton(
-                            onClick = { onOpenTrailer(trailer.key) },
-                            shape = SmallShape,
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = PlateInk),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, PlateCaption),
-                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
-                        ) {
-                            Text("Trailer", fontWeight = FontWeight.SemiBold)
+                if (item.backdropPath != null) FilmArt(backdropUrl(item.backdropPath), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                    .heightIn(max = 288.dp).aspectRatio(2.3f).clip(SoftShape))
+                else if (item.posterPath != null) Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                    FilmArt(posterUrl(item.posterPath), Modifier.size(100.dp, 150.dp).clip(SmallShape))
+                }
+                BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 4.dp)) {
+                    val play: @Composable (Modifier) -> Unit = { mod ->
+                        Button(onClick = { onPlay(state.selectedSeason, resume?.episode ?: 1) }, modifier = mod, shape = PillShape) {
+                            Icon(Icons.Rounded.PlayArrow, null, Modifier.size(19.dp)); Text(playLabel, Modifier.padding(start = 5.dp))
                         }
                     }
-                }
-            }
-        }
-        item {
-            Column(Modifier.padding(horizontal = 20.dp)) {
-                Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    if (detail.item.voteAverage > 0) { RatingPill(detail.item.voteAverage); Spacer(Modifier.width(16.dp)) }
-                    Text("Your rating", color = TextMuted, style = MaterialTheme.typography.labelLarge)
-                    Spacer(Modifier.width(6.dp))
-                    IconButton(onClick = { onRate(1) }) {
-                        Icon(
-                            Icons.Rounded.ThumbUp,
-                            contentDescription = "Like this title",
-                            tint = if (state.userRating == 1) Gold else TextMuted,
-                            modifier = Modifier.size(20.dp),
-                        )
+                    val save: @Composable (Modifier) -> Unit = { mod ->
+                        OutlinedButton(onClick = onToggleWatchlist, modifier = mod, shape = PillShape) {
+                            Icon(if (state.inWatchlist) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                contentDescription = if (state.inWatchlist) "Remove from watchlist" else "Add to watchlist", modifier = Modifier.size(18.dp))
+                            Text(if (state.inWatchlist) "Saved" else "Save", Modifier.padding(start = 5.dp))
+                        }
                     }
-                    IconButton(onClick = { onRate(-1) }) {
-                        Icon(
-                            Icons.Rounded.ThumbDown,
-                            contentDescription = "Dislike this title",
-                            tint = if (state.userRating == -1) Red else TextMuted,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    if (state.userRating == 1) {
-                        Text("Liked", color = Gold, style = MaterialTheme.typography.labelMedium)
-                    } else if (state.userRating == -1) {
-                        Text("Disliked", color = Red, style = MaterialTheme.typography.labelMedium)
+                    if (maxWidth < 275.dp || LocalDensity.current.fontScale > 1.4f) Column(Modifier.fillMaxWidth()) {
+                        play(Modifier.fillMaxWidth()); save(Modifier.fillMaxWidth())
+                    } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        play(Modifier.weight(1f)); save(Modifier)
                     }
                 }
-                if (detail.tagline?.isNotBlank() == true) {
-                    Spacer(Modifier.height(20.dp))
-                    Text(
-                        "\"${detail.tagline}\"",
-                        color = TextMuted,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-                if (detail.item.overview.isNotBlank()) {
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        detail.item.overview,
-                        color = TextPrimary.copy(alpha = 0.86f),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
+                detail.trailer?.let { trailer -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    TextButton(onClick = { onOpenTrailer(trailer.key) }) { Text("Watch trailer") }
+                } }
+            }
+            item(key = "sections") {
+                HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = Hairline)
+                LazyRow(Modifier.fillMaxWidth().selectableGroup(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
+                    items(panels) { part -> ChoiceTab(part.label, panel == part, { picked = part }) }
                 }
             }
-        }
-
-        if (detail.cast.isNotEmpty()) {
-            item {
-                Spacer(Modifier.height(24.dp))
-                SectionHeader("Cast")
-            }
-            item {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    items(detail.cast) { member ->
-                        var avatarLoaded by remember(member.id, member.profilePath) { mutableStateOf(false) }
-                        val initials = member.name.split(" ").filter { it.isNotBlank() }
-                            .take(2).joinToString("") { it.first().uppercaseChar().toString() }
-                        Column(
-                            Modifier
-                                .width(72.dp)
-                                .clickable { onOpenPerson(member.id) },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Box(
-                                Modifier
-                                    .size(64.dp)
-                                    .clip(CircleShape)
-                                    .background(SurfaceHigh),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (!avatarLoaded) {
-                                    Text(
-                                        initials,
-                                        color = TextMuted,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                                AsyncImage(
-                                    model = profileUrl(member.profilePath),
-                                    contentDescription = member.name,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
-                                    onState = { state ->
-                                        if (state is AsyncImagePainter.State.Success) avatarLoaded = true
-                                    },
-                                )
+            when (panel) {
+                Notes.Story -> item(key = "story") {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        detail.tagline?.takeIf(String::isNotBlank)?.let { Text(it, color = Plum, style = MaterialTheme.typography.displayMedium) }
+                        Text(item.overview.ifBlank { "There’s no synopsis for this title yet." }, color = Ink, style = MaterialTheme.typography.bodyLarge)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RatingPill(item.voteAverage)
+                            Spacer(Modifier.weight(1f))
+                            Text(when (state.userRating) { 1 -> "Liked"; -1 -> "Disliked"; else -> "Your rating" },
+                                color = MutedInk, style = MaterialTheme.typography.labelMedium)
+                            IconToggleButton(checked = state.userRating == 1, onCheckedChange = { onRate(1) }) {
+                                Icon(Icons.Rounded.ThumbUp, "Like this title", tint = if (state.userRating == 1) Plum else MutedInk)
                             }
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                member.name,
-                                color = TextPrimary,
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
-                            )
-                            member.character?.takeIf { it.isNotBlank() }?.let {
-                                Text(
-                                    it,
-                                    color = TextMuted,
-                                    fontSize = 10.sp,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center,
-                                )
+                            IconToggleButton(checked = state.userRating == -1, onCheckedChange = { onRate(-1) }) {
+                                Icon(Icons.Rounded.ThumbDown, "Dislike this title", tint = if (state.userRating == -1) Red else MutedInk)
                             }
                         }
                     }
                 }
-            }
-        }
-
-        if (detail.item.isTv && state.seasons.isNotEmpty()) {
-            item {
-                Spacer(Modifier.height(22.dp))
-                SectionHeader("Episodes", subtitle = "Season ${state.selectedSeason}")
-            }
-            item {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(state.seasons) { season ->
-                        ChoiceTab("Season ${season.number}", season.number == state.selectedSeason, { onSelectSeason(season.number) })
+                Notes.Cast -> items(detail.cast) { member -> CreditLine(member, profileUrl(member.profilePath)) { onOpenPerson(member.id) } }
+                Notes.Episodes -> {
+                    item(key = "seasons") {
+                        LazyRow(Modifier.selectableGroup(), contentPadding = PaddingValues(horizontal = 16.dp)) {
+                            items(state.seasons, key = { it.number }) { season ->
+                                ChoiceTab("Season ${season.number}", season.number == state.selectedSeason, { onSelectSeason(season.number) })
+                            }
+                        }
+                    }
+                    when {
+                        state.episodesLoading -> item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(20.dp)) }
+                        state.episodesError != null -> item { ErrorState(state.episodesError, onRetryEpisodes) }
+                        state.episodes.isEmpty() -> item { EmptyState("No episodes listed", "Try another season or check back later.") }
+                        else -> items(state.episodes, key = { "ep-${state.selectedSeason}-${it.number}" }) { ep ->
+                            EpisodeRow(ep, stillUrl(ep.stillPath), resume?.episode == ep.number) { onPlay(state.selectedSeason, ep.number) }
+                        }
                     }
                 }
             }
-            if (state.episodesLoading) {
-                item {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { CircularProgressIndicator(strokeWidth = 2.dp, color = Color.White) }
-                }
-            } else if (state.episodesError != null) {
-                item {
-                    ErrorState(state.episodesError, onRetryEpisodes)
-                }
-            } else {
-                items(state.episodes, key = { it.number }) { episode ->
-                    EpisodeRow(
-                        episode = episode,
-                        stillUrl = stillUrl(episode.stillPath),
-                        isCurrent = history?.season == state.selectedSeason && history.episode == episode.number,
-                        onClick = { onPlay(state.selectedSeason, episode.number) },
-                    )
-                }
-            }
-        }
-
-        if (detail.recommendations.isNotEmpty()) {
-            item {
-                Spacer(Modifier.height(24.dp))
+            if (detail.recommendations.isNotEmpty()) item(key = "recommendations") {
                 SectionHeader("More like this")
-            }
-            item {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(detail.recommendations, key = { "${it.mediaType}-${it.id}" }) { item ->
-                        MediaCard(
-                            item = item,
-                            posterUrl = posterUrl(item.posterPath),
-                            width = 116,
-                            onClick = { onOpenDetail(item) },
-                        )
+                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    items(detail.recommendations, key = { "${it.mediaType}-${it.id}" }) { media ->
+                        MediaCard(media, posterUrl(media.posterPath), width = 128) { onOpenDetail(media) }
                     }
                 }
             }
@@ -497,94 +180,33 @@ private fun DetailContent(
 }
 
 @Composable
-private fun CircleAction(icon: @Composable () -> Unit, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.55f))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { icon() }
+private fun CreditLine(member: CastMember, image: String?, onOpen: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen).padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        CreditPortrait(member.name, image, Modifier.size(46.dp, 58.dp).clip(SmallShape))
+        Column(Modifier.weight(1f)) {
+            Text(member.name, color = Ink, style = MaterialTheme.typography.titleMedium)
+            member.character?.takeIf(String::isNotBlank)?.let { Text(it, color = MutedInk, style = MaterialTheme.typography.bodyMedium) }
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MutedInk)
+    }
+    HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = Hairline)
 }
 
 @Composable
-private fun EpisodeRow(
-    episode: Episode,
-    stillUrl: String?,
-    isCurrent: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier
-                .width(112.dp)
-                .aspectRatio(16f / 9f)
-                .clip(SoftShape)
-                .background(SurfaceHigh)
-        ) {
-            AsyncImage(
-                model = stillUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-            Box(
-                Modifier
-                    .align(Alignment.Center)
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.55f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
+private fun EpisodeRow(ep: Episode, image: String?, current: Boolean, onPlay: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onPlay).padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(contentAlignment = Alignment.Center) {
+            FilmArt(image, Modifier.size(96.dp, 64.dp).clip(SmallShape))
+            Icon(Icons.Rounded.PlayArrow, null, Modifier.size(28.dp).background(Velvet.copy(alpha = .88f), CircleShape).padding(4.dp), tint = Enamel)
         }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                "${episode.number}. ${episode.name}",
-                color = if (isCurrent) Red else TextPrimary,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                episode.runtime?.let {
-                    Text("${it}m", color = TextMuted, style = MaterialTheme.typography.labelMedium)
-                }
-                if (episode.voteAverage > 0) {
-                    Text(
-                        "★ ${String.format(java.util.Locale.US, "%.1f", episode.voteAverage)}",
-                        color = Gold,
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-                if (isCurrent) {
-                    Text("Last watched", color = Red, style = MaterialTheme.typography.labelMedium)
-                }
-            }
-            if (episode.overview.isNotBlank()) {
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    episode.overview,
-                    color = TextMuted,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(listOfNotNull("Episode ${ep.number}", ep.runtime?.let { "$it min" }, "Last watched".takeIf { current }).joinToString(" · "),
+                color = if (current) Plum else MutedInk, style = MaterialTheme.typography.labelMedium)
+            Text(ep.name, color = Ink, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (ep.overview.isNotBlank()) Text(ep.overview, color = MutedInk, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            RatingPill(ep.voteAverage)
         }
     }
 }

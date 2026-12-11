@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="cf_black">#FF0D1020</color>
+    <color name="cf_paper">#FFF9F5F3</color>
+    <color name="cf_petal">#FFF5C8D9</color>
+    <color name="cf_plum">#FF5A2848</color>
 </resources>

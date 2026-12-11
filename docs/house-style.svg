@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 920 416" role="img" aria-labelledby="title description">
+  <title id="title">CineFrame: the ticket and the catalog</title>
+  <desc id="description">A pale paper design sheet with a plum admission ticket for A Matter of Life and Death and four two-color prints for Films, Series, Anime and Trending.</desc>
+  <defs>
+    <path id="curtain" d="M2 3h9.6C11 7.8 8.7 11.4 4.5 13.2 6.2 15.4 7.1 18 7 21H2zM22 3h-9.6c.6 4.8 2.9 8.4 7.1 10.2-1.7 2.2-2.6 4.8-2.5 7.8h5z"/>
+    <g id="reel" fill="#5a2848"><path d="M40 49c9 15 33-7 50 4" fill="none" stroke="#5a2848" stroke-width="3"/><circle cx="42" cy="29" r="23"/><g fill="#f5c8d9"><circle cx="42" cy="16" r="5"/><circle cx="54" cy="25" r="5"/><circle cx="49" cy="40" r="5"/><circle cx="34" cy="40" r="5"/><circle cx="30" cy="25" r="5"/><circle cx="42" cy="29" r="2"/></g></g>
+    <g id="screens" fill="#d8e7de" stroke="#315846" stroke-width="3"><rect x="30" y="7" width="58" height="34" rx="4"/><rect x="21" y="14" width="58" height="34" rx="4"/><rect x="12" y="21" width="58" height="34" rx="4"/><path d="m36 30 14 8-14 8z" fill="#315846" stroke="none"/></g>
+    <g id="cel" fill="#514569"><path d="M43 7q2 24 26 27-24 3-26 27-2-24-26-27 24-3 26-27z" transform="rotate(13 43 34)"/><path d="M76 4q2 9 10 12-8 3-10 12-2-9-10-12 8-3 10-12z"/><circle cx="77" cy="45" r="2.4"/><path d="m13 48 10-6" stroke="#514569" stroke-width="2"/></g>
+    <g id="spot"><path d="m77 16-42 40-22-14z" fill="#684f2b" opacity=".19"/><path d="m13 42 64-26-42 40" stroke="#684f2b" fill="none" stroke-width="2"/><rect x="66" y="10" width="23" height="12" rx="3" transform="rotate(-42 77 16)" fill="#684f2b"/><ellipse cx="24" cy="47" rx="14" ry="6" fill="none" stroke="#684f2b" stroke-width="2.5"/></g>
+  </defs>
+  <rect width="920" height="416" rx="22" fill="#f9f5f3"/>
+  <g font-family="'Liberation Sans',Arial,sans-serif" fill="#281d29">
+    <use xlink:href="#curtain" transform="translate(27 22) scale(1.65)" fill="#5a2848"/>
+    <text x="79" y="56" font-size="35" font-weight="bold" letter-spacing="-.8">CineFrame</text>
+    <text x="30" y="109" font-size="22" font-weight="bold">Featured</text>
+    <text x="496" y="109" font-size="22" font-weight="bold">Browse the catalog</text>
+    <path fill="#381e33" d="M46 128h399q16 0 16 16v154c-10 0-10 14 0 14v59q0 16-16 16H46q-16 0-16-16v-59c10 0 10-14 0-14V144q0-16 16-16z"/>
+    <rect x="47" y="144" width="104" height="144" rx="8" fill="#f1e1e6"/>
+    <use xlink:href="#curtain" transform="translate(78 196) scale(1.75)" fill="#a17f94"/>
+    <text x="169" y="165" font-size="13" fill="#f5c8d9">Film, 1946</text>
+    <g font-family="Georgia,'Liberation Serif',serif" font-style="italic" font-size="31" fill="#fffcfa"><text x="168" y="207">A Matter of Life</text><text x="168" y="242">and Death</text></g>
+    <path d="M41 305h409" stroke="#f5c8d9" opacity=".55" stroke-dasharray="3 4"/>
+    <rect x="47" y="325" width="122" height="42" rx="21" fill="#f5c8d9"/><path d="m63 337 14 9-14 9z" fill="#381e33"/>
+    <text x="86" y="352" fill="#381e33" font-weight="bold" font-size="16">Play film</text>
+    <text x="434" y="351" text-anchor="end" fill="#fffcfa" font-size="16">Details</text>
+    <g transform="translate(496 128)"><rect width="188" height="123" rx="12" fill="#f5c8d9"/><use xlink:href="#reel" transform="translate(78 9)"/><text x="15" y="102" fill="#5a2848" font-size="24" font-weight="bold">Films</text></g>
+    <g transform="translate(698 128)"><rect width="192" height="123" rx="12" fill="#d8e7de"/><use xlink:href="#screens" transform="translate(82 9)"/><text x="15" y="102" fill="#315846" font-size="24" font-weight="bold">Series</text></g>
+    <g transform="translate(496 264)"><rect width="188" height="123" rx="12" fill="#e4dfef"/><use xlink:href="#cel" transform="translate(78 9)"/><text x="15" y="102" fill="#514569" font-size="24" font-weight="bold">Anime</text></g>
+    <g transform="translate(698 264)"><rect width="192" height="123" rx="12" fill="#f1e3c7"/><use xlink:href="#spot" transform="translate(82 9)"/><text x="15" y="102" fill="#684f2b" font-size="24" font-weight="bold">Trending</text></g>
+  </g>
+</svg>

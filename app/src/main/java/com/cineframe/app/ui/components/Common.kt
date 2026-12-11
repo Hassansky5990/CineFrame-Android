@@ -12,11 +12,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.LocalMovies
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,17 +23,20 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cineframe.app.ui.theme.Gold
 import com.cineframe.app.ui.theme.Red
 import com.cineframe.app.ui.theme.SurfaceHigh
-import com.cineframe.app.ui.theme.TextFaint
+import com.cineframe.app.ui.theme.Accent
+import com.cineframe.app.ui.theme.CardShape
+import com.cineframe.app.ui.theme.Panel
 import com.cineframe.app.ui.theme.TextMuted
 import com.cineframe.app.ui.theme.TextPrimary
 
@@ -45,37 +46,27 @@ fun PlaceholderBlock(modifier: Modifier = Modifier, corner: Int = 8) {
 }
 
 @Composable
-fun RatingPill(score: Double, modifier: Modifier = Modifier) {
-    if (score <= 0) return
+fun RatingPill(score: Double, modifier: Modifier = Modifier, color: Color = Gold) {
+    if (!score.isFinite() || score <= 0) return
+    val value = String.format(java.util.Locale.US, "%.1f", score)
     Row(
-        modifier = modifier,
+        modifier = modifier.clearAndSetSemantics { contentDescription = "TMDB rating: $value out of 10" },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Icon(
             Icons.Rounded.Star,
             contentDescription = null,
-            tint = Gold,
+            tint = color,
             modifier = Modifier.size(13.dp),
         )
         Text(
-            text = String.format(java.util.Locale.US, "%.1f", score),
-            color = Gold,
+            text = value,
+            color = color,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
         )
     }
-}
-
-@Composable
-fun MetaDot() {
-    Box(
-        Modifier
-            .padding(horizontal = 2.dp)
-            .size(3.dp)
-            .clip(CircleShape)
-            .background(TextFaint)
-    )
 }
 
 @Composable
@@ -88,7 +79,7 @@ fun SectionHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 6.dp),
+            .padding(start = 20.dp, end = 12.dp, top = 18.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -117,60 +108,24 @@ fun EmptyState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 40.dp, vertical = 56.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .padding(horizontal = 20.dp, vertical = 16.dp)
+            .background(Panel, CardShape).padding(22.dp),
+        horizontalAlignment = Alignment.Start,
     ) {
-        icon?.invoke() ?: Box(
-            Modifier
-                .size(76.dp)
-                .clip(CircleShape)
-                .background(SurfaceHigh),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.Rounded.LocalMovies,
-                contentDescription = null,
-                tint = TextFaint,
-                modifier = Modifier.size(34.dp),
-            )
-        }
-        Spacer(Modifier.height(16.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium, color = TextPrimary, textAlign = TextAlign.Center)
+        icon?.invoke() ?: FrameMark(Modifier.size(38.dp), Accent)
+        Spacer(Modifier.height(12.dp))
+        Text(title, style = MaterialTheme.typography.titleLarge, color = TextPrimary)
         Spacer(Modifier.height(6.dp))
-        Text(message, style = MaterialTheme.typography.bodyMedium, color = TextMuted, textAlign = TextAlign.Center)
+        Text(message, style = MaterialTheme.typography.bodyMedium, color = TextMuted)
         action?.invoke()
     }
 }
 
 @Composable
 fun ErrorState(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 32.dp, vertical = 48.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            Modifier
-                .size(64.dp)
-                .clip(CircleShape)
-                .background(SurfaceHigh),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.Rounded.ErrorOutline,
-                contentDescription = null,
-                tint = Red,
-                modifier = Modifier.size(30.dp),
-            )
-        }
-        Spacer(Modifier.height(14.dp))
-        Text("Couldn’t load this section", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-        Spacer(Modifier.height(6.dp))
-        Text(message, style = MaterialTheme.typography.bodyMedium, color = TextMuted, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(8.dp))
-        TextButton(onClick = onRetry) { Text("Try again") }
-    }
+    EmptyState("Couldn’t load this section", message, modifier,
+        icon = { Icon(Icons.Rounded.ErrorOutline, null, tint = Red, modifier = Modifier.size(32.dp)) },
+        action = { TextButton(onClick = onRetry) { Text("Try again") } })
 }
 
 @Composable

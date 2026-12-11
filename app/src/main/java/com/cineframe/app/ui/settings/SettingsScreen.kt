@@ -50,7 +50,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -61,14 +60,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.cineframe.app.BuildConfig
 import com.cineframe.app.ui.components.ProgramHeader
-import com.cineframe.app.ui.theme.Black
-import com.cineframe.app.ui.theme.Hairline
-import com.cineframe.app.ui.theme.Iris
-import com.cineframe.app.ui.theme.PillShape
-import com.cineframe.app.ui.theme.SoftShape
-import com.cineframe.app.ui.theme.SurfaceHigh
-import com.cineframe.app.ui.theme.TextMuted
-import com.cineframe.app.ui.theme.TextPrimary
+import com.cineframe.app.ui.components.FrameMark
+import com.cineframe.app.ui.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -92,16 +85,17 @@ fun SettingsScreen(
     var confirmClear by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
     var cacheText by remember { mutableStateOf<String?>(null) }
+    var clearingCache by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         cacheText = withContext(Dispatchers.IO) {
-            runCatching { coil.Coil.imageLoader(context).diskCache?.size?.let { formatCacheBytes(it) } }.getOrNull()
+            runCatching { coil.Coil.imageLoader(context).diskCache?.size?.let { formatCacheBytes(it) } }.getOrNull() ?: "Unavailable"
         }
     }
 
     Column(
         Modifier
             .fillMaxSize()
-            .background(Black)
+            .background(CanvasColor)
             .statusBarsPadding()
             .imePadding()
             .verticalScroll(rememberScrollState()),
@@ -141,7 +135,7 @@ fun SettingsScreen(
                 Button(
                     onClick = onSaveApiKey,
                     shape = PillShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Black),
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Enamel),
                 ) {
                     if (state.savedFlash) {
                         Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(17.dp))
@@ -211,29 +205,37 @@ fun SettingsScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Image cache", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
-                    Text(cacheText ?: "…", color = TextMuted, style = MaterialTheme.typography.bodyMedium)
+                    Text(if (clearingCache) "Clearing…" else cacheText ?: "Measuring…", color = TextMuted, style = MaterialTheme.typography.bodyMedium)
                 }
-                TextButton(onClick = {
+                TextButton(enabled = !clearingCache && cacheText != null, onClick = {
                     coroutineScope.launch {
-                        cacheText = withContext(Dispatchers.IO) {
-                            runCatching {
-                                val loader = coil.Coil.imageLoader(context)
-                                loader.memoryCache?.clear()
-                                loader.diskCache?.clear()
-                                loader.diskCache?.size?.let { formatCacheBytes(it) }
-                            }.getOrNull() ?: "0 KB"
-                        }
+                        clearingCache = true
+                        try {
+                            cacheText = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val loader = coil.Coil.imageLoader(context)
+                                    loader.memoryCache?.clear()
+                                    loader.diskCache?.clear()
+                                    loader.diskCache?.size?.let { formatCacheBytes(it) } ?: "No disk cache"
+                                }.getOrDefault("Couldn’t clear the image cache")
+                            }
+                        } finally { clearingCache = false }
                     }
                 }) { Text("Clear", color = TextMuted) }
             }
         }
 
         Group("About") {
-            Text("CineFrame for Android", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
-            Text("Version ${BuildConfig.VERSION_NAME}", color = TextMuted, style = MaterialTheme.typography.bodyMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FrameMark(Modifier.size(32.dp), Plum)
+                Column(Modifier.padding(start = 10.dp)) {
+                    Text("CineFrame", color = Ink, style = MaterialTheme.typography.headlineMedium)
+                    Text("Android · ${BuildConfig.VERSION_NAME}", color = MutedInk, style = MaterialTheme.typography.labelMedium)
+                }
+            }
             Spacer(Modifier.height(10.dp))
             Text(
-                "A native client for discovering movies and series, built for phones and tablets. Playback is handled by third-party embed services; CineFrame hosts no media.",
+                "Playback comes from third-party servers. CineFrame hosts no media.",
                 color = TextMuted,
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -245,13 +247,13 @@ fun SettingsScreen(
             )
         }
 
-        Spacer(Modifier.height(110.dp))
+        Spacer(Modifier.height(24.dp))
     }
 
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            containerColor = SurfaceHigh,
+            containerColor = Enamel,
             title = { Text("Clear local library?", color = TextPrimary) },
             text = {
                 Text(
@@ -263,7 +265,7 @@ fun SettingsScreen(
                 TextButton(onClick = {
                     onClearLibrary()
                     confirmClear = false
-                }) { Text("Delete", color = Color(0xFFFF6B6B)) }
+                }) { Text("Delete", color = Red) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmClear = false }) { Text("Cancel", color = TextMuted) }
@@ -286,7 +288,7 @@ private fun AdvancedSection(
                 .fillMaxWidth()
                 .clip(SoftShape)
                 .clickable(onClick = onToggle)
-                .padding(vertical = 6.dp),
+                .heightIn(min = 48.dp).padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Advanced: custom API base", color = TextMuted, style = MaterialTheme.typography.labelLarge)
@@ -313,7 +315,7 @@ private fun AdvancedSection(
                     onValueChange = onBaseUrlChange,
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("Base URL") },
-                    placeholder = { Text("https://api.themoviedb.org/3", color = TextMuted.copy(alpha = 0.5f)) },
+                    placeholder = { Text("https://api.themoviedb.org/3", color = TextMuted) },
                     singleLine = true,
                     shape = SoftShape,
                     colors = fieldColors(),
@@ -328,12 +330,12 @@ private fun AdvancedSection(
 @Composable
 private fun Group(title: String, content: @Composable () -> Unit) {
     Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
-        Text(title, color = Iris, style = MaterialTheme.typography.titleLarge)
+        Text(title, color = TextPrimary, style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(10.dp))
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(vertical = 4.dp)
+                .clip(CardShape).background(Panel).padding(horizontal = 16.dp, vertical = 10.dp)
         ) { content() }
     }
 }
@@ -350,9 +352,9 @@ private fun ToggleRow(title: String, subtitle: String, checked: Boolean, onChang
             checked = checked,
             onCheckedChange = null,
             colors = SwitchDefaults.colors(
-                checkedTrackColor = Iris,
-                checkedThumbColor = Black,
-                uncheckedTrackColor = Color.White.copy(alpha = 0.12f),
+                checkedTrackColor = Accent,
+                checkedThumbColor = Enamel,
+                uncheckedTrackColor = SurfaceHigh,
                 uncheckedThumbColor = TextMuted,
             ),
         )
@@ -363,9 +365,9 @@ private fun ToggleRow(title: String, subtitle: String, checked: Boolean, onChang
 private fun fieldColors() = OutlinedTextFieldDefaults.colors(
     focusedTextColor = TextPrimary,
     unfocusedTextColor = TextPrimary,
-    focusedBorderColor = Color.White.copy(alpha = 0.5f),
-    unfocusedBorderColor = Hairline,
-    cursorColor = Color.White,
+    focusedBorderColor = Accent,
+    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+    cursorColor = Accent,
     focusedLabelColor = TextMuted,
     unfocusedLabelColor = TextMuted,
 )

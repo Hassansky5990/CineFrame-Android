@@ -1,5 +1,7 @@
 # CineFrame for Android
 
+![CineFrame design sheet: a featured-film ticket and four illustrated catalog sections](docs/house-style.svg)
+
 CineFrame is a movie and TV discovery app: browse what's trending, search anything in
 TMDB's catalog, keep a watchlist, pick up episodes where you left off, and play them in a
 built-in multi-server player.
@@ -10,12 +12,12 @@ the player shell are all native.
 
 ## What it does
 
-- **Program** - swipe between featured stills or use the arrows. Resume a title, scan the
+- **Discover** - swipe through the featured-film tickets or use the arrows. Resume a title, scan the
   weekly chart, or open a shelf. Shelves appear as they arrive; pull down for a fresh copy.
 - **Search** - search all titles or switch to the film or series catalog. Recent searches
-  and links to films, series and anime are available before you type.
-- **Details** - backdrop, tagline, genres, runtime, cast, trailer link, recommendations,
-  and a full season/episode browser for series.
+  and an illustrated catalog are available before you type. Browse collections as a poster wall or a reading list.
+- **Title pages** - play, save or open the trailer. Switch between the story, cast credits and
+  episodes instead of scrolling through one to reach the next. Cast names open their filmographies.
 - **Screening room** - in portrait, the title and server controls sit below the picture.
   Connection failures advance to the next server. If a page opens but can't report video
   progress, you decide when to switch. Use **Change server → Check connections** to see
@@ -42,6 +44,10 @@ gradle :app:assembleDebug
 The APK lands in `app/build/outputs/apk/debug/`.
 
 Run the unit tests and Android lint with `gradle :app:testDebugUnitTest :app:lintDebug`.
+
+To see the actual Compose layouts without installing an APK, open
+[`CinemaPreviews.kt`](app/src/debug/java/com/cineframe/app/ui/CinemaPreviews.kt) in Android Studio's
+Design view with the debug variant selected. It includes a narrow phone, a tablet and enlarged text.
 
 ## The TMDB key
 

@@ -19,8 +19,6 @@ import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,11 +36,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SkipNext
@@ -57,6 +56,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -70,7 +71,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -86,20 +86,22 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.cineframe.app.data.ProbeResult
 import com.cineframe.app.data.Providers
-import com.cineframe.app.ui.theme.Black
+import com.cineframe.app.ui.components.FrameMark
+import com.cineframe.app.ui.theme.CanvasColor
+import com.cineframe.app.ui.theme.Hairline
+import com.cineframe.app.ui.theme.Panel
+import com.cineframe.app.ui.theme.Petal
+import com.cineframe.app.ui.theme.Stage
+import com.cineframe.app.ui.theme.Velvet
 import com.cineframe.app.ui.theme.CardShape
 import com.cineframe.app.ui.theme.Green
-import com.cineframe.app.ui.theme.Iris
 import com.cineframe.app.ui.theme.PillShape
 import com.cineframe.app.ui.theme.Red
 import com.cineframe.app.ui.theme.SoftShape
-import com.cineframe.app.ui.theme.Surface
 import com.cineframe.app.ui.theme.SurfaceHigh
 import com.cineframe.app.ui.theme.TextMuted
 import com.cineframe.app.ui.theme.TextPrimary
-import com.cineframe.app.ui.theme.TinyShape
 
 @OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled")
@@ -205,7 +207,7 @@ fun PlayerScreen(
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .background(Black)
+            .background(CanvasColor)
     ) {
         val portrait = maxHeight > maxWidth && maxHeight >= 450.dp && !inPip
         val showChrome = !inPip && customView == null
@@ -359,7 +361,8 @@ fun PlayerScreen(
                             .align(Alignment.Center)
                             .padding(28.dp)
                             .clip(CardShape)
-                            .background(Surface)
+                            .background(Panel)
+                            .verticalScroll(rememberScrollState())
                             .padding(22.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -377,25 +380,31 @@ fun PlayerScreen(
                         if (!state.waitingForNetwork) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
                                 onClick = onRetry,
-                                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Black),
+                                colors = ButtonDefaults.buttonColors(containerColor = Petal, contentColor = Velvet),
                                 shape = PillShape,
                             ) { Text("Retry", fontWeight = FontWeight.Bold) }
-                            if (state.url.isNotBlank()) TextButton(onClick = onOpenProviderSheet) { Text("Choose server", color = Iris) }
+                            if (state.url.isNotBlank()) TextButton(onClick = onOpenProviderSheet) { Text("Choose server") }
                         }
                     }
                 }
             }
             if (portrait && showChrome && !showError) Column(Modifier.fillMaxWidth().navigationBarsPadding()
                 .verticalScroll(rememberScrollState()).padding(20.dp)) {
-                Text(state.title.ifBlank { "Opening title…" }, color = TextPrimary, style = MaterialTheme.typography.displayMedium)
-                if (state.item?.isTv == true) Text("Season ${state.season}, episode ${state.episode}", color = TextMuted)
-                Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
+                if (state.item?.isTv == true) Text("Season ${state.season}, episode ${state.episode}", color = Petal, style = MaterialTheme.typography.labelLarge)
+                Text(state.title.ifBlank { "Opening title…" }, color = TextPrimary, style = MaterialTheme.typography.displayLarge)
+                Spacer(Modifier.height(18.dp))
+                HorizontalDivider(color = Hairline)
+                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
                         Text("Playback server", color = TextMuted, style = MaterialTheme.typography.labelMedium)
                         Text(state.providerLabel.ifBlank { "Connecting…" }, color = TextPrimary, style = MaterialTheme.typography.titleMedium)
                     }
-                    TextButton(enabled = state.item != null, onClick = onOpenProviderSheet) { Text("Change server") }
+                    FilledTonalButton(enabled = state.item != null, onClick = onOpenProviderSheet) { Text("Change server") }
+                }
+                if (state.seasons.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onPreviousEpisode) { Icon(Icons.Rounded.SkipPrevious, null); Text("Previous") }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onNextEpisode) { Text("Next episode"); Icon(Icons.Rounded.SkipNext, null) }
                 }
                 if (state.offerNext) TextButton(onClick = onNextServer) { Text("Video not starting? Try next server") }
             } else if (state.offerNext && showChrome && !showError) {
@@ -409,7 +418,7 @@ fun PlayerScreen(
                     .align(Alignment.BottomCenter)
                     .padding(horizontal = 20.dp, vertical = 30.dp)
                     .clip(SoftShape)
-                    .background(Color(0xE61F1F26))
+                    .background(Panel)
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 Text(message, color = TextPrimary, style = MaterialTheme.typography.labelLarge)
@@ -436,7 +445,7 @@ fun PlayerScreen(
             ModalBottomSheet(
                 onDismissRequest = onCloseProviderSheet,
                 sheetState = sheetState,
-                containerColor = Surface,
+                containerColor = Panel,
             ) {
                 PlayerSheet(
                     state = state,
@@ -453,39 +462,6 @@ fun PlayerScreen(
 }
 
 @Composable
-private fun SignalBars(probe: ProbeResult?) {
-    val filled = when {
-        probe == null -> 0
-        !probe.reachable -> 0
-        probe.latencyMs < 300 -> 4
-        probe.latencyMs < 800 -> 3
-        probe.latencyMs < 1600 -> 2
-        else -> 1
-    }
-    val color = when {
-        probe == null -> TextMuted.copy(alpha = 0.35f)
-        !probe.reachable -> Red
-        filled >= 3 -> Green
-        filled == 2 -> Color(0xFFF5C518)
-        else -> Red
-    }
-    Row(
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        listOf(5, 8, 11, 14).forEachIndexed { index, heightDp ->
-            Box(
-                Modifier
-                    .width(3.dp)
-                    .height(heightDp.dp)
-                    .clip(TinyShape)
-                    .background(if (index < filled) color else color.copy(alpha = 0.25f))
-            )
-        }
-    }
-}
-
-@Composable
 private fun TopBar(
     title: String,
     subtitle: String,
@@ -495,18 +471,16 @@ private fun TopBar(
     Row(
         Modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color.Black.copy(alpha = 0.86f), Color.Black.copy(alpha = 0.35f), Color.Transparent)
-                )
-            )
+            .background(Stage)
             .statusBarsPadding()
-            .padding(start = 4.dp, end = 8.dp, top = 2.dp, bottom = 14.dp),
+            .padding(start = 4.dp, end = 8.dp, top = 2.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
         }
+        FrameMark(Modifier.size(20.dp), Petal)
+        Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 title,
@@ -544,7 +518,7 @@ private fun PlayerSheet(
             .verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, bottom = 32.dp),
     ) {
-        Text("Playback servers", style = MaterialTheme.typography.displayMedium, color = TextPrimary)
+        Text("Playback servers", style = MaterialTheme.typography.headlineLarge, color = TextPrimary)
         Spacer(Modifier.height(4.dp))
         Text(
             "Choose another player, or check which servers respond from your connection.",
@@ -580,13 +554,14 @@ private fun PlayerSheet(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Servers", style = MaterialTheme.typography.titleMedium, color = TextPrimary, modifier = Modifier.weight(1f))
             TextButton(onClick = onRunDiagnostics, enabled = state.item != null && !state.diagnosticsRunning && !state.waitingForNetwork) {
-                Text(if (state.diagnosticsRunning) "Checked ${state.diagnostics.size}/${Providers.defaultOrder.size}" else "Check connections", color = Iris)
+                Text(if (state.diagnosticsRunning) "Checked ${state.diagnostics.size}/${Providers.defaultOrder.size}" else "Check connections")
             }
         }
 
         val diagnostics = remember(state.diagnostics) { state.diagnostics.associateBy { it.provider } }
 
-        Providers.allProviders().forEach { provider ->
+        val servers = remember(state.provider) { Providers.allProviders().sortedByDescending { it.id == state.provider } }
+        Column(Modifier.selectableGroup()) { servers.forEach { provider ->
             val current = provider.id == state.provider
             val probe = diagnostics[provider.id]
             Row(
@@ -594,39 +569,22 @@ private fun PlayerSheet(
                     .fillMaxWidth()
                     .clip(SoftShape)
                     .background(if (current) SurfaceHigh else Color.Transparent)
-                    .then(
-                        if (current) Modifier.border(1.dp, Iris, SoftShape)
-                        else Modifier
-                    )
-                    .clickable(role = Role.RadioButton) { onSwitchProvider(provider.id) }.heightIn(min = 48.dp)
-                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                    .selectable(current, role = Role.RadioButton) { onSwitchProvider(provider.id) }.heightIn(min = 52.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SignalBars(probe)
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    provider.label,
-                    color = if (current) TextPrimary else TextMuted,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
-                    modifier = Modifier.weight(1f),
-                )
-                if (probe != null) {
-                    Text(
-                        when { probe.reachable -> "Responded · ${probe.latencyMs} ms"; probe.status != null -> "HTTP ${probe.status}"; else -> "No response" },
-                        color = if (probe.reachable) TextMuted else Red,
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                    Spacer(Modifier.width(8.dp))
+                RadioButton(selected = current, onClick = null)
+                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                    Text(provider.label, color = TextPrimary, style = MaterialTheme.typography.titleMedium)
+                    if (probe != null) Text(when { probe.reachable -> "Responded in ${probe.latencyMs} ms"; probe.status != null -> "HTTP ${probe.status}"; else -> "No response" },
+                        color = if (probe.reachable) Green else Red, style = MaterialTheme.typography.labelMedium)
                 }
-                if (current) {
-                    Icon(Icons.Rounded.Check, contentDescription = "Current server", tint = Green, modifier = Modifier.size(18.dp))
-                }
+                if (current) Text("Selected", color = Petal, style = MaterialTheme.typography.labelMedium)
             }
-        }
+        } }
 
         Spacer(Modifier.height(12.dp))
-        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+        HorizontalDivider(color = Hairline)
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = onRetry) {

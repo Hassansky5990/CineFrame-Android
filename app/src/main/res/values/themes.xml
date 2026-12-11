@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.CineFrame" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/cf_black</item>
+    <style name="Theme.CineFrame" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/cf_paper</item>
+        <item name="android:windowLightStatusBar">true</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 
     <style name="Theme.CineFrame.Splash" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/cf_black</item>
+        <item name="windowSplashScreenBackground">@color/cf_petal</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
         <item name="postSplashScreenTheme">@style/Theme.CineFrame</item>
     </style>
