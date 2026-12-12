@@ -32,10 +32,7 @@ CASES = {
     'anime-film-second': ('movie', 128, 'Princess Mononoke', 7700, 8500),
 }
 GROUPS = ('film', 'series', 'anime-series', 'anime-film')
-BROWSER_POOL = (
-    'autoembed', 'nontongo', 'aniflow', 'vidlux', 'vidora', 'embedwave',
-    'cinesrc', 'stellar', 'vidy', 'primesrc', 'vsembed', 'videasy-ws',
-)
+BROWSER_POOL = ('cinesrc',)
 FAST_SECONDS = 5.0
 CONTROL = 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4'
 CONTROL_SHA256 = '0cd83d944a6ca7822b4a8306cecc60a36e859b041f6702c6a1ad9ead78924451'
@@ -57,7 +54,7 @@ def candidates(case):
         'vidspark': 'https://vidspark.to/' + path,
         'yapgrid': 'https://yapgrid.com/embed/' + path + '?autoplay=1',
         'embedwave': 'https://embedwave.cc/embed/' + path,
-        'cinesrc': f'https://cinesrc.st/embed/{kind}/{mid}' + ('?s=1&e=1' if tv else ''),
+        'cinesrc': f'https://cinesrc.st/embed/{kind}/{mid}' + ('?s=1&e=1&autonext=false' if tv else ''),
         'stellar': f'https://stellar.rip/en/watch/embed/{kind}/{hyphenated}',
         'screenscape': f'https://flix.screenscape.me/embed?tmdb={mid}&type={kind}' + ('&s=1&e=1' if tv else ''),
         'vidy': 'https://vidy.st/' + path + '?autoplay=true',
