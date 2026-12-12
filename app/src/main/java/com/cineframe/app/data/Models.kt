@@ -14,6 +14,7 @@ data class MediaItem(
     val releaseDate: String? = null,
     val genreIds: List<Int> = emptyList(),
     val popularity: Double = 0.0,
+    val originalLanguage: String? = null,
 ) {
     val year: String? get() = releaseDate?.take(4)?.takeIf { it.length == 4 && it != "0000" }
     val isTv: Boolean get() = mediaType == "tv"
@@ -29,6 +30,7 @@ data class MediaItem(
         put("releaseDate", releaseDate ?: JSONObject.NULL)
         put("popularity", popularity)
         put("genreIds", JSONArray(genreIds))
+        put("originalLanguage", originalLanguage ?: JSONObject.NULL)
     }
 
     companion object {
@@ -42,6 +44,7 @@ data class MediaItem(
             voteAverage = o.optDouble("voteAverage", 0.0),
             releaseDate = o.optStringOrNull("releaseDate"),
             popularity = o.optDouble("popularity", 0.0),
+            originalLanguage = o.optStringOrNull("originalLanguage"),
             genreIds = run {
                 val arr = o.optJSONArray("genreIds")
                 if (arr == null) emptyList() else (0 until arr.length()).map { arr.optInt(it) }

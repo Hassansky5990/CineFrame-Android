@@ -87,4 +87,34 @@ class ProvidersTest {
         assertFalse("2embedskin" in Providers.defaultOrder)
         assertFalse(Providers.allProviders().any { "2embed.skin" in it.build(movie, 1, 1, 0) })
     }
+
+    @Test fun `CineSrc is offered for Japanese animated films only`() {
+        val animeFilm = movie.copy(id = 129, title = "Spirited Away", genreIds = listOf(16), originalLanguage = "ja")
+        val animeSeries = show.copy(genreIds = listOf(16), originalLanguage = "ja")
+        assertEquals("cinesrc", Providers.ordered(animeFilm) { ProviderStat() }.first().id)
+        for (unsupported in listOf(null, movie, show, animeSeries, animeFilm.copy(genreIds = emptyList()),
+            animeFilm.copy(originalLanguage = null), animeFilm.copy(originalLanguage = "en"))) {
+            assertFalse(Providers.allProviders(unsupported).any { it.id == "cinesrc" })
+        }
+        assertEquals(Providers.defaultOrder.first(), Providers.byId("cinesrc", show).id)
+    }
+
+    @Test fun `CineSrc uses the tested movie path and documented resume options`() {
+        val animeFilm = movie.copy(id = 129, genreIds = listOf(16), originalLanguage = "ja")
+        assertEquals("https://cinesrc.st/embed/movie/129", Providers.build("cinesrc", animeFilm, 1, 1, 0))
+        assertEquals("https://cinesrc.st/embed/movie/129?t=92&continueprompt=false", Providers.build("cinesrc", animeFilm, 1, 1, 92))
+    }
+
+    @Test fun `CineSrc yields to healthier choices on this device`() {
+        val animeFilm = movie.copy(id = 129, genreIds = listOf(16), originalLanguage = "ja")
+        val rank = Providers.ordered(animeFilm) { id ->
+            when (id) {
+                "cinesrc" -> ProviderStat(consecutiveBad = 1)
+                "vixsrc" -> ProviderStat(ok = 1, lastLatencyMs = 2_700)
+                else -> ProviderStat()
+            }
+        }
+        assertEquals("vixsrc", rank.first().id)
+        assertEquals("cinesrc", rank.last().id)
+    }
 }

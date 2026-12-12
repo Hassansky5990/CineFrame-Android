@@ -96,6 +96,7 @@ class CatalogRepository(
             backdropPath = json.optStringOrNull("backdrop_path") ?: item.backdropPath,
             voteAverage = json.optDouble("vote_average", item.voteAverage),
             releaseDate = (json.optStringOrNull("release_date") ?: json.optStringOrNull("first_air_date")) ?: item.releaseDate,
+            originalLanguage = json.optStringOrNull("original_language") ?: item.originalLanguage,
         )
 
         val genres = json.optJSONArray("genres").mapObjects {
@@ -215,6 +216,7 @@ class CatalogRepository(
             releaseDate = o.optStringOrNull("release_date") ?: o.optStringOrNull("first_air_date"),
             genreIds = o.optJSONArray("genre_ids").toIntList(),
             popularity = o.optDouble("popularity", 0.0),
+            originalLanguage = o.optStringOrNull("original_language"),
         )
     }.filter { it.id > 0 && (it.isTv || it.mediaType == "movie") && it.title.isNotBlank() }
         .distinctBy { it.mediaType to it.id }

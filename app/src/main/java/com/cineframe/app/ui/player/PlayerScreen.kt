@@ -560,17 +560,19 @@ private fun PlayerSheet(
             }
         }
 
+        val servers = remember(state.item, state.provider) {
+            Providers.allProviders(state.item).sortedByDescending { it.id == state.provider }
+        }
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Servers", style = MaterialTheme.typography.titleMedium, color = TextPrimary, modifier = Modifier.weight(1f))
             TextButton(onClick = onRunDiagnostics, enabled = state.item != null && !state.diagnosticsRunning && !state.waitingForNetwork) {
-                Text(if (state.diagnosticsRunning) "Checked ${state.diagnostics.size}/${Providers.defaultOrder.size}" else "Check connections")
+                Text(if (state.diagnosticsRunning) "Checked ${state.diagnostics.size}/${servers.size}" else "Check connections")
             }
         }
 
         val diagnostics = remember(state.diagnostics) { state.diagnostics.associateBy { it.provider } }
 
-        val servers = remember(state.provider) { Providers.allProviders().sortedByDescending { it.id == state.provider } }
         Column(Modifier.selectableGroup()) { servers.forEach { provider ->
             val current = provider.id == state.provider
             val probe = diagnostics[provider.id]

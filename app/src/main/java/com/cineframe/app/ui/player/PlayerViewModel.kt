@@ -75,19 +75,20 @@ class PlayerViewModel(private val catalog: CatalogRepository, private val librar
     private fun order(): List<String> {
         val item = state.value.item ?: return Providers.defaultOrder
         val kind = PlaybackKind.forItem(item)
-        return Providers.ordered { id -> library.stat(id, kind) }.map { it.id }
+        return Providers.ordered(item) { id -> library.stat(id, kind) }.map { it.id }
     }
 
     private fun startServer(server: String, fresh: Boolean = false) {
-        if (!online) { waitForConnection(); return }
         val s = state.value
         val item = s.item ?: return
+        val provider = Providers.allProviders(item).firstOrNull { it.id == server } ?: return
+        if (!online) { waitForConnection(); return }
         saveProgressNow()
         ready = false
         confirmed = false
         attemptStarted = SystemClock.elapsedRealtime()
         val attempt = round.start(server, fresh)
-        _state.update { it.copy(attempt = attempt, provider = server, providerLabel = Providers.byId(server).label,
+        _state.update { it.copy(attempt = attempt, provider = server, providerLabel = provider.label,
             url = Providers.build(server, item, s.season, s.episode, position), webLoading = true,
             offerNext = false, allFailed = false, error = null, waitingForNetwork = false) }
         watchdog?.cancel()
@@ -118,7 +119,7 @@ class PlayerViewModel(private val catalog: CatalogRepository, private val librar
         if (next == null) _state.update { it.copy(webLoading = false, allFailed = true, offerNext = false,
             error = "None of the servers could open this title. Try again later or choose a server.") }
         else {
-            showMessage("${s.providerLabel} $reason. Trying ${Providers.byId(next).label}…")
+            showMessage("${s.providerLabel} $reason. Trying ${Providers.byId(next, s.item).label}…")
             startServer(next)
         }
     }
@@ -127,7 +128,7 @@ class PlayerViewModel(private val catalog: CatalogRepository, private val librar
 
     fun switchProvider(server: String) {
         closeProviderSheet()
-        if (server in Providers.defaultOrder && !round.isActive(server)) startServer(server, fresh = true)
+        if (!round.isActive(server)) startServer(server, fresh = true)
     }
 
     fun retry() {
@@ -226,7 +227,7 @@ class PlayerViewModel(private val catalog: CatalogRepository, private val librar
         _state.update { it.copy(diagnosticsRunning = true, diagnostics = emptyList()) }
         checking = viewModelScope.launch {
             val limit = Semaphore(3)
-            coroutineScope { Providers.allProviders().forEach { server -> launch {
+            coroutineScope { Providers.allProviders(item).forEach { server -> launch {
                 val check = limit.withPermit { Providers.probe(server, item, s.season, s.episode) }
                 _state.update { it.copy(diagnostics = it.diagnostics + check) }
             } } }

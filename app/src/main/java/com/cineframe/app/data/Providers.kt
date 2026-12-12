@@ -107,13 +107,27 @@ object Providers {
 
     val defaultOrder: List<String> = all.map { it.id }
 
-    fun byId(id: String): StreamProvider = all.firstOrNull { it.id == id } ?: all.first()
+    private val cineSrc = StreamProvider("cinesrc", "CineSrc", supportsResume = true) { item, _, _, resume ->
+        buildUrl("https://cinesrc.st/embed/movie/${item.id}") {
+            if (resume > 15) {
+                append("t", "$resume")
+                append("continueprompt", "false")
+            }
+        }
+    }
+    private val withCineSrc = listOf(cineSrc) + all
 
-    fun allProviders(): List<StreamProvider> = all
+    fun byId(id: String, item: MediaItem? = null): StreamProvider =
+        allProviders(item).let { choices -> choices.firstOrNull { it.id == id } ?: all.first() }
 
-    fun ordered(stats: (String) -> ProviderStat): List<StreamProvider> {
-        val samples = all.associate { it.id to stats(it.id) }
-        return all.sortedWith(
+    fun allProviders(item: MediaItem? = null): List<StreamProvider> =
+        if (item?.mediaType == "movie" && item.originalLanguage == "ja" &&
+            PlaybackKind.forItem(item) == PlaybackKind.AnimatedMovie) withCineSrc else all
+
+    fun ordered(item: MediaItem? = null, stats: (String) -> ProviderStat): List<StreamProvider> {
+        val choices = allProviders(item)
+        val samples = choices.associate { it.id to stats(it.id) }
+        return choices.sortedWith(
             compareBy<StreamProvider> { samples.getValue(it.id).consecutiveBad }
                 .thenBy { speedRank(samples.getValue(it.id)) }
                 .thenBy {
@@ -130,7 +144,7 @@ object Providers {
     }
 
     fun build(providerId: String, item: MediaItem, season: Int, episode: Int, resumeSeconds: Int): String =
-        byId(providerId).build(item, season.coerceAtLeast(1), episode.coerceAtLeast(1), resumeSeconds)
+        byId(providerId, item).build(item, season.coerceAtLeast(1), episode.coerceAtLeast(1), resumeSeconds)
 
     suspend fun probe(provider: StreamProvider, item: MediaItem, season: Int, episode: Int): ProbeResult =
         withContext(Dispatchers.IO) {

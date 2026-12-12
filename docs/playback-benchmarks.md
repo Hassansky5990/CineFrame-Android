@@ -17,11 +17,29 @@ before getting a second cold run. None reached that confirmation stage.
 | Anime series | *Attack on Titan* S1E1, *Jujutsu Kaisen* S1E1 | VidZee played *Attack on Titan* at 4.51 s; *Jujutsu Kaisen* began at 2.41 s but did not sustain playback. |
 | Anime films | *Spirited Away*, *Princess Mononoke* | Viduki engine 1 played both, starting at 5.43 s and 5.68 s. |
 
-VidSrc.sh, VidCore, VidRock and the other tested Viduki engines did not qualify. No new
-servers were added. The old `2Embed.skin` mirror failed all four local connection checks,
+VidSrc.sh, VidCore, VidRock and the other tested Viduki engines did not qualify. The old
+`2Embed.skin` mirror failed all four local connection checks,
 and its apex and `www` host returned `NXDOMAIN` from both Cloudflare and Google, so it
 was removed. `2Embed.cc` is a separate existing fallback.
 
-These browser runs are a snapshot from a hosted network, not a guarantee on Android or
-on a particular ISP. CineFrame uses playback observed on the device when choosing among
-its existing sources.
+## Expanded search
+
+We checked 21 more embed routes. Twelve returned a player page for a movie, TV episode,
+anime episode and anime film, and went into the [100-trial browser run](https://github.com/Hassansky5990/CineFrame-Android/actions/runs/48924194025).
+That shortlist included AutoEmbed, NontonGo, AniFlow, VidLux, Vidora, EmbedWave, CineSrc,
+Stellar, Vidy, PrimeSrc, VSEmbed and Videasy.ws.
+
+| Category | Passed the expanded run | Startup times (two cold attempts on each title) |
+| --- | --- | --- |
+| TV | CineSrc | *Breaking Bad*: 3.44 s / 2.64 s; *Better Call Saul*: 2.73 s / 2.65 s |
+| Anime films | CineSrc | *Spirited Away*: 3.79 s / 3.33 s; *Princess Mononoke*: 2.94 s / 3.06 s |
+| Regular films and anime series | None | No new candidates stayed under five seconds and sustained playback on both titles. |
+
+The [exact-URL recheck](https://github.com/Hassansky5990/CineFrame-Android/actions/runs/48924904091)
+confirmed four fast anime-film starts: *Spirited Away* at 3.84 s and 4.00 s, and
+*Princess Mononoke* at 4.70 s and 4.79 s. The TV URL with the provider's own auto-next
+disabled missed the cutoff on *Breaking Bad* at 5.18 s. CineSrc is therefore available
+only for Japanese animated films. Other categories retain their existing choices.
+
+These browser runs are a snapshot from a hosted network, not a guarantee on Android
+or a particular ISP. The app can reorder choices based on actual playback on the device.
