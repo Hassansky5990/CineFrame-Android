@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 68" role="img" aria-labelledby="title description">
+  <title id="title">CineFrame bottom navigation</title>
+  <desc id="description">Discover is selected on a rose admission ticket. Search and Library are printed in ivory on the plum dock.</desc>
+  <rect width="360" height="68" rx="9" fill="#f9f5f3"/>
+  <rect x="12" y="7" width="336" height="56" rx="20" fill="#281d29" opacity=".12"/>
+  <rect x="12" y="6" width="336" height="56" rx="20" fill="#381e33"/>
+  <path fill="#f5c8d9" d="M32 10h80q12 0 12 12v6c-8 0-8 12 0 12v6q0 12-12 12H32q-12 0-12-12v-6c8 0 8-12 0-12v-6q0-12 12-12z"/>
+  <g fill="#381e33" transform="translate(30 24) scale(.83333)">
+    <path d="M2 3h9.6C11 7.8 8.7 11.4 4.5 13.2 6.2 15.4 7.1 18 7 21H2zM22 3h-9.6c.6 4.8 2.9 8.4 7.1 10.2-1.7 2.2-2.6 4.8-2.5 7.8h5z"/>
+  </g>
+  <g stroke="#fffcfa" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="153" cy="32" r="5.2"/><path d="m157 36 5 5"/>
+    <path d="M256 26h10a1 1 0 0 1 1 1v15l-6-4-6 4V27a1 1 0 0 1 1-1z"/>
+  </g>
+  <g font-family="'Liberation Sans',Arial,sans-serif" font-size="14" font-weight="600" letter-spacing=".1">
+    <text x="56" y="39" fill="#381e33">Discover</text>
+    <text x="169" y="39" fill="#fffcfa">Search</text>
+    <text x="278" y="39" fill="#fffcfa">Library</text>
+  </g>
+</svg>

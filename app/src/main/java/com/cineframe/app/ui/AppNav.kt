@@ -15,24 +15,14 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BookmarkBorder
-import androidx.compose.material.icons.rounded.Theaters
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -46,11 +36,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -83,23 +70,24 @@ import com.cineframe.app.ui.settings.SettingsScreen
 import com.cineframe.app.ui.settings.SettingsViewModel
 import com.cineframe.app.ui.theme.*
 
-private data class Tab(val route: String, val label: String, val icon: ImageVector)
-
-private val tabs = listOf(
-    Tab("home", "Discover", Icons.Rounded.Theaters),
-    Tab("search", "Search", Icons.Rounded.Search),
-    Tab("library", "Library", Icons.Rounded.BookmarkBorder),
-)
-
 @Composable
 fun CineFrameRoot() {
     val context = LocalContext.current
     val container = (context.applicationContext as CineFrameApplication).container
     val nav = rememberNavController()
+    val tabs = remember(nav) {
+        MainTabNavigation(currentRoute = { nav.currentDestination?.route }) { target ->
+            nav.navigate(target.route) {
+                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
     val backStackEntry by nav.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route
-    val tabRoute = tabs.any { it.route == route }
-    val showBar = tabRoute && !(route == "search" && WindowInsets.ime.getBottom(LocalDensity.current) > 0)
+    val selectedTab = MainTab.entries.firstOrNull { it.route == route }
+    val hideForKeyboard = selectedTab == MainTab.Search && WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val inPlayer = route?.startsWith("player/") == true
     SystemBarTone(inPlayer)
 
@@ -141,14 +129,8 @@ fun CineFrameRoot() {
                 if (!online) {
                     if (inPlayer) AuditoriumTheme { OfflineBanner() } else OfflineBanner()
                 }
-                if (showBar) {
-                CFBottomBar(current = route) { target ->
-                    nav.navigate(target) {
-                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                }
+                if (selectedTab != null && !hideForKeyboard) {
+                    CinemaTabBar(selectedTab, onSelect = tabs::open)
                 }
             }
         },
@@ -159,7 +141,7 @@ fun CineFrameRoot() {
             navController = nav,
             startDestination = if (container.settings.isConfigured || container.settings.onboardingDone) "home" else "onboarding",
             modifier = Modifier.then(if (inPlayer) Modifier else Modifier.widthIn(max = 960.dp))
-                .fillMaxSize().then(if (!tabRoute && !inPlayer) Modifier.navigationBarsPadding() else Modifier),
+                .fillMaxSize().then(if (selectedTab == null && !inPlayer) Modifier.navigationBarsPadding() else Modifier),
         ) {
             composable("onboarding") {
                 OnboardingScreen { apiKey, baseUrl ->
@@ -179,6 +161,7 @@ fun CineFrameRoot() {
                 val state by vm.state.collectAsStateWithLifecycle()
                 HomeScreen(
                     state = state,
+                    tabRetaps = tabs.retapsFor(MainTab.Discover),
                     posterUrl = { container.catalog.posterUrl(it) },
                     backdropUrl = { container.catalog.backdropUrl(it) },
                     onOpenDetail = { nav.navigate("detail/${it.mediaType}/${it.id}") },
@@ -206,6 +189,7 @@ fun CineFrameRoot() {
                 val state by vm.state.collectAsStateWithLifecycle()
                 SearchScreen(
                     state = state,
+                    tabRetaps = tabs.retapsFor(MainTab.Search),
                     posterUrl = { container.catalog.posterUrl(it) },
                     onQueryChange = vm::onQueryChange,
                     onSubmit = vm::submit,
@@ -214,7 +198,10 @@ fun CineFrameRoot() {
                     onClearRecent = vm::clearRecent,
                     onLoadMore = vm::loadMore,
                     onBrowse = { nav.navigate("browse/$it") },
-                    onOpenDetail = { nav.navigate("detail/${it.mediaType}/${it.id}") },
+                    onOpenResult = { item, query ->
+                        vm.rememberSearch(query)
+                        nav.navigate("detail/${item.mediaType}/${item.id}")
+                    },
                 )
             }
 
@@ -252,6 +239,7 @@ fun CineFrameRoot() {
                 val state by vm.state.collectAsStateWithLifecycle()
                 LibraryScreen(
                     state = state,
+                    tabRetaps = tabs.retapsFor(MainTab.Library),
                     posterUrl = { container.catalog.posterUrl(it) },
                     onOpenDetail = { nav.navigate("detail/${it.mediaType}/${it.id}") },
                     onResume = { entry ->
@@ -259,7 +247,7 @@ fun CineFrameRoot() {
                     },
                     onRemoveWatchlist = vm::removeWatchlist,
                     onRemoveHistory = vm::removeHistory,
-                    onFindTitles = { nav.navigate("search") { popUpTo("home"); launchSingleTop = true; restoreState = true } },
+                    onFindTitles = { tabs.open(MainTab.Search) },
                 )
             }
 
@@ -382,34 +370,6 @@ fun CineFrameRoot() {
                 ) }
             }
         }
-        }
-    }
-}
-
-@Composable
-private fun CFBottomBar(current: String?, onSelect: (String) -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Enamel).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-        HorizontalDivider(color = Hairline)
-        Row(
-            Modifier.widthIn(max = 540.dp).fillMaxWidth().selectableGroup().padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            tabs.forEach { tab ->
-                val active = current == tab.route
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .selectable(selected = active, role = Role.Tab) { if (!active) onSelect(tab.route) }
-                        .heightIn(min = 60.dp).padding(vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(tab.icon, contentDescription = null, tint = if (active) Plum else MutedInk, modifier = Modifier.size(21.dp))
-                    Text(tab.label, color = if (active) Plum else MutedInk, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                        style = MaterialTheme.typography.labelMedium)
-                    Box(Modifier.padding(top = 2.dp).size(18.dp, 2.dp).background(if (active) Plum else Color.Transparent, PillShape))
-                }
-            }
         }
     }
 }

@@ -15,6 +15,8 @@ internal class PlaybackRound {
 
     fun accepts(id: Int) = id == attempt && active != null
 
+    fun isActive(server: String) = active == server
+
     fun disconnect() { active = null }
 
     fun fail(id: Int): Boolean {

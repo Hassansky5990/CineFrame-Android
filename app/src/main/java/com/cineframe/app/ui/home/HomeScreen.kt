@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -39,6 +40,8 @@ import com.cineframe.app.data.MediaItem
 import com.cineframe.app.ui.components.*
 import com.cineframe.app.ui.theme.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -46,11 +49,14 @@ fun HomeScreen(
     state: HomeState, posterUrl: (String?) -> String?, backdropUrl: (String?) -> String?,
     onOpenDetail: (MediaItem) -> Unit, onSeeAll: (String) -> Unit, onPlay: (MediaItem) -> Unit,
     onResume: (HistoryEntry) -> Unit, onOpenSettings: () -> Unit, onRetry: () -> Unit, onRefresh: suspend () -> Unit,
+    tabRetaps: Flow<Unit>,
 ) {
     val pull = rememberPullToRefreshState()
+    val feed = rememberLazyListState()
+    LaunchedEffect(tabRetaps, feed) { tabRetaps.collectLatest { feed.animateScrollToItem(0) } }
     if (pull.isRefreshing) LaunchedEffect(Unit) { try { onRefresh() } finally { pull.endRefresh() } }
     Box(Modifier.fillMaxSize().background(CanvasColor).statusBarsPadding().nestedScroll(pull.nestedScrollConnection)) {
-        LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(state = feed, contentPadding = PaddingValues(bottom = 24.dp)) {
             item(key = "masthead") {
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
@@ -192,7 +198,7 @@ private fun TrendingStrip(media: List<MediaItem>, stillUrl: (String?) -> String?
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
                     Text("${index + 1}", color = Plum, style = MaterialTheme.typography.displayMedium)
                     Column {
-                        Text(m.title, color = Ink, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(m.title, color = Ink, style = MaterialTheme.typography.titleMedium, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(listOfNotNull(if (m.isTv) "Series" else "Film", m.year).joinToString(", "), color = MutedInk, style = MaterialTheme.typography.labelMedium)
                     }
                 }

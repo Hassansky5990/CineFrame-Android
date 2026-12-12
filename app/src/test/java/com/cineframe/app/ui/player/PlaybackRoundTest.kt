@@ -34,4 +34,20 @@ class PlaybackRoundTest {
         assertFalse(round.fail(old))
         assertEquals("one", round.next(listOf("one", "two")))
     }
+
+    @Test fun `the picker can distinguish a working server from its retired attempts`() {
+        val round = PlaybackRound()
+        val first = round.start("one")
+        assertTrue(round.isActive("one"))
+        assertFalse(round.isActive("two"))
+        assertTrue(round.fail(first))
+        assertFalse(round.isActive("one"))
+
+        val retry = round.start("one", fresh = true)
+        assertFalse(round.fail(first))
+        assertTrue(round.isActive("one"))
+        assertTrue(round.accepts(retry))
+        round.disconnect()
+        assertFalse(round.isActive("one"))
+    }
 }

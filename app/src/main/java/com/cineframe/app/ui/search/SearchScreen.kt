@@ -19,25 +19,38 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.cineframe.app.data.MediaItem
 import com.cineframe.app.ui.components.*
 import com.cineframe.app.ui.theme.*
+import kotlinx.coroutines.flow.Flow
 
 @Composable
 fun SearchScreen(state: SearchState, posterUrl: (String?) -> String?, onQueryChange: (String) -> Unit,
     onSubmit: () -> Unit, onTypeFilter: (String) -> Unit, onUseRecent: (String) -> Unit, onClearRecent: () -> Unit,
-    onLoadMore: () -> Unit, onOpenDetail: (MediaItem) -> Unit, onBrowse: (String) -> Unit) {
+    onLoadMore: () -> Unit, onOpenResult: (MediaItem, String) -> Unit, onBrowse: (String) -> Unit,
+    tabRetaps: Flow<Unit>) {
     val focus = LocalFocusManager.current
+    val fieldFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(tabRetaps, fieldFocus, keyboard) {
+        tabRetaps.collect {
+            fieldFocus.requestFocus()
+            keyboard?.show()
+        }
+    }
     val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     Column(Modifier.fillMaxSize().background(CanvasColor).statusBarsPadding().imePadding()) {
         if (!keyboardOpen) ProgramHeader("Search") else Spacer(Modifier.height(4.dp))
         Box(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 10.dp)) {
-            OutlinedTextField(value = state.query, onValueChange = onQueryChange, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            OutlinedTextField(value = state.query, onValueChange = onQueryChange, singleLine = true, modifier = Modifier.fillMaxWidth().focusRequester(fieldFocus),
                 placeholder = { Text("Film or series title", color = MutedInk) },
                 leadingIcon = { Icon(Icons.Rounded.Search, null, tint = Plum) },
                 trailingIcon = { if (state.query.isNotEmpty()) IconButton(onClick = { onQueryChange("") }) { Icon(Icons.Rounded.Close, "Clear search", tint = Plum) } },
@@ -85,7 +98,7 @@ fun SearchScreen(state: SearchState, posterUrl: (String?) -> String?, onQueryCha
                 LazyColumn(state = list, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp)) {
                     if (state.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Accent, trackColor = SurfaceHigh) }
                     items(state.results, key = { "${it.mediaType}-${it.id}" }) { item ->
-                        CatalogLine(item, posterUrl(item.posterPath)) { focus.clearFocus(); onOpenDetail(item) }
+                        CatalogLine(item, posterUrl(item.posterPath)) { focus.clearFocus(); onOpenResult(item, state.query) }
                     }
                     if (state.error != null) item { ErrorState(state.error, if (state.page > 0) onLoadMore else onSubmit) }
                     else if (!state.loading && state.results.isEmpty()) item {

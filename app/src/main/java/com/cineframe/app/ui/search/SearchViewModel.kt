@@ -39,13 +39,14 @@ class SearchViewModel(private val catalog: CatalogRepository, private val librar
     fun submit() {
         val s = state.value
         if (s.query.isBlank()) return
-        library.addSearch(s.query)
+        rememberSearch(s.query)
         if (s.page == 0 || s.error != null) {
             if (s.page == 0) reset(s.query, s.typeFilter) else loadMore()
         }
     }
 
-    fun useRecent(query: String) { library.addSearch(query); reset(query, state.value.typeFilter) }
+    fun rememberSearch(query: String) = library.addSearch(query)
+    fun useRecent(query: String) { rememberSearch(query); reset(query, state.value.typeFilter) }
     fun clearRecent() = library.clearSearches()
 
     private fun reset(query: String, type: String, debounce: Boolean = false) {

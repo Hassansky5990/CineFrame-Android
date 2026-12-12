@@ -21,7 +21,7 @@ fun MediaCard(item: MediaItem, posterUrl: String?, modifier: Modifier = Modifier
         .clickable(role = Role.Button, onClick = onClick)) {
         FilmArt(posterUrl, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(SmallShape).border(.7.dp, Hairline, SmallShape))
         Spacer(Modifier.height(8.dp))
-        Text(item.title, color = TextPrimary, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(item.title, color = TextPrimary, style = MaterialTheme.typography.titleMedium, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Row(Modifier.fillMaxWidth().padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
             Text(item.year ?: if (item.isTv) "Series" else "Film", color = TextMuted, style = MaterialTheme.typography.labelMedium)

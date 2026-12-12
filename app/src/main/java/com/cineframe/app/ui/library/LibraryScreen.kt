@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -26,17 +27,26 @@ import com.cineframe.app.data.MediaItem
 import com.cineframe.app.ui.components.*
 import com.cineframe.app.ui.home.formatTime
 import com.cineframe.app.ui.theme.*
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
 
 private val sorts = listOf("Recently saved", "Title A–Z", "Release year")
 
 @Composable
 fun LibraryScreen(state: LibraryState, posterUrl: (String?) -> String?, onOpenDetail: (MediaItem) -> Unit,
     onResume: (HistoryEntry) -> Unit, onRemoveWatchlist: (MediaItem) -> Unit, onRemoveHistory: (HistoryEntry) -> Unit,
-    onFindTitles: () -> Unit) {
+    onFindTitles: () -> Unit, tabRetaps: Flow<Unit>) {
     var resumeTab by rememberSaveable { mutableStateOf(false) }
     var sort by rememberSaveable { mutableIntStateOf(0) }
     var editing by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    val watchlistScroll = rememberLazyGridState()
+    val historyScroll = rememberLazyListState()
+    LaunchedEffect(tabRetaps, resumeTab) {
+        tabRetaps.collectLatest {
+            if (resumeTab) historyScroll.animateScrollToItem(0) else watchlistScroll.animateScrollToItem(0)
+        }
+    }
     val sorted = remember(state.watchlist, sort) { when (sort) {
         1 -> state.watchlist.sortedBy { it.title.lowercase() }
         2 -> state.watchlist.sortedByDescending { it.year.orEmpty() }
@@ -71,8 +81,12 @@ fun LibraryScreen(state: LibraryState, posterUrl: (String?) -> String?, onOpenDe
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { editing = !editing }) { Text(if (editing) "Done" else "Edit list") }
             }
-            LazyVerticalGrid(columns = GridCells.Adaptive(132.dp), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
+        }
+        if (!resumeTab) {
+            LazyVerticalGrid(state = watchlistScroll, columns = GridCells.Adaptive(132.dp),
+                contentPadding = if (sorted.isEmpty()) PaddingValues(0.dp) else PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                if (sorted.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { EmptyLibrary(false, onFindTitles) }
                 items(sorted, key = { "${it.mediaType}-${it.id}" }) { item -> Box {
                     MediaCard(item, posterUrl(item.posterPath)) { onOpenDetail(item) }
                     if (editing) IconButton(onClick = { onRemoveWatchlist(item) }, modifier = Modifier.align(Alignment.TopEnd)) {
@@ -80,19 +94,23 @@ fun LibraryScreen(state: LibraryState, posterUrl: (String?) -> String?, onOpenDe
                     }
                 } }
             }
-        } else if (resumeTab && state.history.isNotEmpty()) {
-            LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
+        } else {
+            LazyColumn(state = historyScroll, contentPadding = if (state.history.isEmpty()) PaddingValues(0.dp) else PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
+                if (state.history.isEmpty()) item { EmptyLibrary(true, onFindTitles) }
                 items(state.history, key = { "${it.item.mediaType}-${it.item.id}" }) { entry ->
                     HistoryRow(entry, posterUrl(entry.item.posterPath), { onResume(entry) }, { onRemoveHistory(entry) })
                 }
             }
-        } else LazyColumn { item {
-            EmptyState(if (resumeTab) "Nothing watched yet" else "Your watchlist is empty",
-                if (resumeTab) "When you start a film or episode, you can return to it here." else "Choose Save on a title you’d like to come back to.",
-                icon = { Icon(if (resumeTab) Icons.Rounded.History else Icons.Rounded.BookmarkBorder, null, Modifier.size(38.dp), tint = Plum) },
-                action = { Button(onClick = onFindTitles, modifier = Modifier.padding(top = 10.dp)) { Text("Find a title") } })
-        } }
+        }
     }
+}
+
+@Composable
+private fun EmptyLibrary(history: Boolean, onFindTitles: () -> Unit) {
+    EmptyState(if (history) "Nothing watched yet" else "Your watchlist is empty",
+        if (history) "When you start a film or episode, you can return to it here." else "Choose Save on a title you’d like to come back to.",
+        icon = { Icon(if (history) Icons.Rounded.History else Icons.Rounded.BookmarkBorder, null, Modifier.size(38.dp), tint = Plum) },
+        action = { Button(onClick = onFindTitles, modifier = Modifier.padding(top = 10.dp)) { Text("Find a title") } })
 }
 
 @Composable

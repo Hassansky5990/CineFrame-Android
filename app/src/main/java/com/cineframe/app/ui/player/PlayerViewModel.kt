@@ -123,7 +123,7 @@ class PlayerViewModel(private val catalog: CatalogRepository, private val librar
 
     fun switchProvider(server: String) {
         closeProviderSheet()
-        if (server in Providers.defaultOrder) startServer(server, fresh = true)
+        if (server in Providers.defaultOrder && !round.isActive(server)) startServer(server, fresh = true)
     }
 
     fun retry() {

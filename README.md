@@ -15,19 +15,23 @@ the player shell are all native.
 - **Discover** - swipe through the featured-film tickets or use the arrows. Resume a title, scan the
   weekly chart, or open a shelf. Shelves appear as they arrive; pull down for a fresh copy.
 - **Search** - search all titles or switch to the film or series catalog. Recent searches
-  and an illustrated catalog are available before you type. Browse collections as a poster wall or a reading list.
+  include queries you submit or use to open a result. Browse collections as a poster wall or a reading list.
 - **Title pages** - play, save or open the trailer. Switch between the story, cast credits and
   episodes instead of scrolling through one to reach the next. Cast names open their filmographies.
 - **Screening room** - in portrait, the title and server controls sit below the picture.
   Connection failures advance to the next server. If a page opens but can't report video
   progress, you decide when to switch. Use **Change server → Check connections** to see
-  which pages respond from your device. Some players support resume and picture-in-picture.
+  which pages respond from your device. Selecting the current server closes the picker;
+  **Reload** restarts playback. Some players support resume and picture-in-picture.
 - **Library** - sort saved titles by date added, title or year, or return to an episode from
   your viewing history. Tap **Edit list** to remove saved titles.
 - **Episode alerts** - when enabled in Android, notifications link to recently aired,
   unwatched episodes of series in your history.
 - **Local storage** - watchlist, ratings, history and preferences stay on the device.
   Catalog requests reach TMDB and playback requests reach the selected provider.
+
+Tap **Discover** or **Library** again to return to the top of the current list. Tap **Search**
+again to type a query. Switching tabs keeps your place, including when you use **Find a title** from Library.
 
 ## Build it
 
@@ -48,6 +52,7 @@ Run the unit tests and Android lint with `gradle :app:testDebugUnitTest :app:lin
 To see the actual Compose layouts without installing an APK, open
 [`CinemaPreviews.kt`](app/src/debug/java/com/cineframe/app/ui/CinemaPreviews.kt) in Android Studio's
 Design view with the debug variant selected. It includes a narrow phone, a tablet and enlarged text.
+For the bottom bar, [view the design](docs/navigation.svg) or tap between tabs in Android Studio’s interactive `NavigationTicket` preview.
 
 ## The TMDB key
 

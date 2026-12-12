@@ -119,7 +119,9 @@ class LibraryStore(context: Context) {
     fun addSearch(query: String) {
         val q = query.trim()
         if (q.isEmpty()) return
-        val next = (listOf(q) + _recentSearches.value.filterNot { it.equals(q, true) }).take(8)
+        val current = _recentSearches.value
+        val next = (listOf(q) + current.filterNot { it.equals(q, true) }).take(8)
+        if (next == current) return
         _recentSearches.value = next
         prefs.edit().putString(KEY_SEARCHES, JSONArray(next).toString()).apply()
     }
