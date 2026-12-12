@@ -8,27 +8,26 @@ permissions:
   contents: read
 jobs:
   playback:
+    name: Playback timing (${{ matrix.group }})
     runs-on: ubuntu-latest
-    timeout-minutes: 35
-    outputs:
-      verdict: ${{ steps.bench.outputs.verdict }}
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        group: [film, series, anime-series, anime-film]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
       - name: Measure content playback in sandboxed Chrome
-        id: bench
-        run: python3 tools/playback_bench.py playback-results.json
+        env:
+          GROUP: ${{ matrix.group }}
+        run: python3 tools/playback_bench.py "$GROUP" playback-results.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: playback-results
+          name: playback-${{ matrix.group }}
           path: playback-results.json
           if-no-files-found: warn
           retention-days: 14
-  verdict:
-    needs: playback
-    name: 'Verified fast servers: ${{ needs.playback.outputs.verdict }}'
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo 'See the playback-results artifact for individual cold-session trials.'

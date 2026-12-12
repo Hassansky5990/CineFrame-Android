@@ -16,43 +16,42 @@ import tempfile
 import threading
 import time
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlsplit
 from urllib.request import ProxyHandler, Request, build_opener, urlopen
 
 
 # A plausible full-title runtime prevents a trailer or pre-roll from qualifying.
 CASES = {
     'film': ('movie', 157336, 'Interstellar', 9600, 10560),
+    'film-second': ('movie', 27205, 'Inception', 8550, 9300),
     'series': ('tv', 1396, 'Breaking Bad', 2880, 3840),
+    'series-second': ('tv', 60059, 'Better Call Saul', 2880, 3660),
     'anime-series': ('tv', 1429, 'Attack on Titan', 1200, 1680),
+    'anime-series-second': ('tv', 95479, 'Jujutsu Kaisen', 1200, 1680),
     'anime-film': ('movie', 129, 'Spirited Away', 7080, 7920),
+    'anime-film-second': ('movie', 128, 'Princess Mononoke', 7700, 8500),
 }
+GROUPS = ('film', 'series', 'anime-series', 'anime-film')
 FAST_SECONDS = 5.0
 CONTROL = 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4'
 CONTROL_SHA256 = '0cd83d944a6ca7822b4a8306cecc60a36e859b041f6702c6a1ad9ead78924451'
 
 
 def candidates(case):
-    kind, mid, title, _, _ = CASES[case]
+    kind, mid, _, _, _ = CASES[case]
     tv = kind == 'tv'
     path = f'{kind}/{mid}' + ('/1/1' if tv else '')
     twoembed = f'/embedtv/{mid}&s=1&e=1' if tv else f'/embed/{mid}'
     return {
-        'vixsrc': 'https://vixsrc.to/' + path,
-        'vidlink': 'https://vidlink.pro/' + path + '?autoplay=true',
-        'vidnest': 'https://vidnest.fun/' + path,
         'vidzee': 'https://player.vidzee.wtf/embed/' + path,
-        'vidfast': 'https://vidfast.vc/' + path + '?autoPlay=true',
+        'vixsrc': 'https://vixsrc.to/' + path,
         '2embedcc': 'https://www.2embed.cc' + twoembed,
-        'vidsrcto': 'https://vidsrc.to/embed/' + path,
-        'vidsrcsu': 'https://vidsrc.su/embed/' + path,
-        'vidrift': 'https://embed.vidrift.net/embed/' + path + '?' + urlencode(dict(title=title,brand='CineFrame',brandColor='e50914',fs='parent',hide='progress,play,volume,time,fullscreen')),
-        'embedheaven': 'https://player.embedheaven.st/' + path + '?autoplay=1&color=E50914&showServersTab=0' + ('&nextEpisode=1' if tv else ''),
-        'multiembed': f'https://multiembed.mov/?video_id={mid}&tmdb=1' + ('&s=1&e=1' if tv else ''),
+        'vidlink': 'https://vidlink.pro/' + path + '?autoplay=true',
         'vidsrc-sh': 'https://vidsrc.sh/embed/' + path + '?autoplay=1',
         'viduki-1': 'https://www.viduki.net/1/' + path,
-        'viduki-2': 'https://www.viduki.net/2/' + path,
-        'vidrock': 'https://vidrock.net/' + path,
+        'viduki-3': 'https://www.viduki.net/3/' + path,
+        'viduki-4': 'https://www.viduki.net/4/' + path,
+        'vidcore': 'https://vidcore.org/embed/' + path + '?autoplay=true',
     }
 
 
@@ -67,11 +66,14 @@ const errorPage=location.protocol==='chrome-error:' || (document.documentURI||''
 const frames=Array.from(document.querySelectorAll('iframe')).filter(e=>visible(e)&&e.clientWidth>120&&e.clientHeight>70&&!/advert|sponsor|banner/i.test(e.title+' '+e.name)).sort((a,b)=>b.clientHeight*b.clientWidth-a.clientHeight*a.clientWidth).slice(0,2);
 const vs=Array.from(document.querySelectorAll('video')).filter(visible);
 const videos=vs.map(v=>{const q=v.getVideoPlaybackQuality?.();return {t:v.currentTime,d:Number.isFinite(v.duration)?v.duration:0,w:v.videoWidth,h:v.videoHeight,paused:v.paused,ready:v.readyState,frames:q?Math.max(0,q.totalVideoFrames-q.droppedVideoFrames):v.webkitDecodedFrameCount||0,error:v.error?.code||0};});
-const button=Array.from(document.querySelectorAll('button,[role=button],[aria-label],[title],.vjs-big-play-button,.jw-icon-display,#play-button,#playButton,#player_play,.play-button')).find(e=>{
+const playControl='.vjs-big-play-button,.jw-icon-display,.playbtnx,#player_play,.plyr__control--overlaid';
+const button=Array.from(document.querySelectorAll('button,[role=button],[aria-label],[title],#play-button,#playButton,.play-button,'+playControl)).find(e=>{
  if(!visible(e)||e.closest('a[href]')||e.disabled)return false;
+ const r=e.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+ if(!hit||!e.contains(hit))return false;
  const txt=[e.getAttribute('aria-label'),e.getAttribute('title'),e.textContent,e.id].filter(Boolean).map(s=>s.trim().toLowerCase());
- return txt.some(s=>/^(play|play video|play movie|play episode|play now|tap to play|click to play|start watching|watch now|play-button|playbutton|play_arrow|play_circle)$/.test(s))||e.matches('.vjs-big-play-button,.jw-icon-display');});
-return {origin:location.origin,doc:performance.timeOrigin,errorPage,blocked,unavailable,videos,frames,button:button||(vs.find(v=>v.controls&&v.paused)||null)};
+ return txt.some(s=>/^(play|play video|play movie|play episode|play now|tap to play|click to play|start watching|watch now|play-button|playbutton|play_arrow|play_circle)$/.test(s))||e.matches(playControl);});
+return {origin:location.origin,doc:performance.timeOrigin,errorPage,blocked,unavailable,videos,frames,button:button||(vs.find(v=>v.controls&&v.paused&&v.readyState>=2&&v.currentTime===0)||null)};
 '''
 ELEMENT = 'element-6066-11e4-a52e-4f735466cecf'
 
@@ -107,7 +109,6 @@ class Browser:
 
     def sample(self, url, minimum, maximum):
         allowed={urlsplit(url).hostname}
-        if 'multiembed.mov' in allowed: allowed.add('streamingnow.mov')
         started=time.monotonic(); first=None; clicked=set(); observations=set(); initial=None
         def result(status):
             return {'status':status,'startup_ms':None if first is None else round((first-started)*1000),
@@ -152,7 +153,9 @@ class Browser:
             if len(self.call('GET','/window/handles'))>1:return result('popup')
             try:
                 self.call('POST','/frame',{'id':None});status=walk()
-                if status:return result(status)
+                if status:
+                    if len(self.call('GET','/window/handles'))>1:return result('popup')
+                    return result(status)
             except RuntimeError as exc:
                 if str(exc) not in ('stale element reference','no such frame','no such element','javascript error','detached shadow root'):raise
             time.sleep(.15)
@@ -160,8 +163,9 @@ class Browser:
 
 
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument('output',type=Path);args=parser.parse_args()
-    report={'date':datetime.now(timezone.utc).isoformat(),'fast_limit_seconds':FAST_SECONDS,'cases':CASES,'trials':[]}
+    parser=argparse.ArgumentParser();parser.add_argument('group',choices=GROUPS);parser.add_argument('output',type=Path);args=parser.parse_args()
+    cases={case:CASES[case] for case in (args.group,args.group+'-second')}
+    report={'date':datetime.now(timezone.utc).isoformat(),'group':args.group,'fast_limit_seconds':FAST_SECONDS,'cases':cases,'trials':[]}
     with tempfile.TemporaryDirectory() as directory, socket.socket() as sock:
         root=Path(directory);sock.bind(('127.0.0.1',0));port=sock.getsockname()[1];sock.close()
         class Quiet(SimpleHTTPRequestHandler):
@@ -185,8 +189,8 @@ def main():
                 print('H.264 control:',report['control'],flush=True)
                 names=list(candidates('film')); contenders=set(names)
                 for repeat in (1,2):
-                    # Visit every category on pass one; confirm only whole-catalog candidates on pass two.
-                    for case,(_kind,_id,_title,minimum,maximum) in CASES.items():
+                    # Confirm only providers that started both titles fast on the first pass.
+                    for case,(_kind,_id,_title,minimum,maximum) in cases.items():
                         for name,url in candidates(case).items():
                             if repeat==2 and name not in contenders:continue
                             try:
@@ -200,12 +204,10 @@ def main():
                 report['qualified']=ranked
                 args.output.write_text(json.dumps(report,indent=2))
                 verdict=', '.join(ranked) if ranked else 'None qualified'
-                if 'GITHUB_OUTPUT' in os.environ:
-                    with open(os.environ['GITHUB_OUTPUT'],'a') as f:print('verdict='+verdict,file=f)
                 print('Qualified:',verdict)
                 if 'GITHUB_STEP_SUMMARY' in os.environ:
                     with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
-                        print('## Playback timing\n\nQualified: **'+verdict+'**\n\nProvider | Film | TV | Anime episode | Anime film\n---|---|---|---|---',file=f)
+                        print('## Playback timing: '+args.group+'\n\nQualified: **'+verdict+'**\n\nProvider | '+ ' | '.join(v[2] for v in cases.values())+'\n---|---|---',file=f)
                         for name in names:
                             cells=[r['status']+(f" ({r['startup_ms']} ms)" if r['startup_ms'] is not None else '') for r in report['trials'] if r['provider']==name and r['repeat']==1]
                             print(name+' | '+' | '.join(cells),file=f)
