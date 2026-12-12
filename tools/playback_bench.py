@@ -16,7 +16,7 @@ import tempfile
 import threading
 import time
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 from urllib.request import ProxyHandler, Request, build_opener, urlopen
 
 
@@ -32,6 +32,10 @@ CASES = {
     'anime-film-second': ('movie', 128, 'Princess Mononoke', 7700, 8500),
 }
 GROUPS = ('film', 'series', 'anime-series', 'anime-film')
+BROWSER_POOL = (
+    'autoembed', 'nontongo', 'aniflow', 'vidlux', 'vidora', 'embedwave',
+    'cinesrc', 'stellar', 'vidy', 'primesrc', 'vsembed', 'videasy-ws',
+)
 FAST_SECONDS = 5.0
 CONTROL = 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4'
 CONTROL_SHA256 = '0cd83d944a6ca7822b4a8306cecc60a36e859b041f6702c6a1ad9ead78924451'
@@ -41,17 +45,31 @@ def candidates(case):
     kind, mid, _, _, _ = CASES[case]
     tv = kind == 'tv'
     path = f'{kind}/{mid}' + ('/1/1' if tv else '')
-    twoembed = f'/embedtv/{mid}&s=1&e=1' if tv else f'/embed/{mid}'
+    hyphenated = f'{mid}-1-1' if tv else str(mid)
+    episode = '&season=1&episode=1' if tv else ''
+    audio = quote('audio="japanese"' if case.startswith('anime-') else 'audio="english"', safe='=')
     return {
-        'vidzee': 'https://player.vidzee.wtf/embed/' + path,
-        'vixsrc': 'https://vixsrc.to/' + path,
-        '2embedcc': 'https://www.2embed.cc' + twoembed,
-        'vidlink': 'https://vidlink.pro/' + path + '?autoplay=true',
-        'vidsrc-sh': 'https://vidsrc.sh/embed/' + path + '?autoplay=1',
-        'viduki-1': 'https://www.viduki.net/1/' + path,
-        'viduki-3': 'https://www.viduki.net/3/' + path,
-        'viduki-4': 'https://www.viduki.net/4/' + path,
-        'vidcore': 'https://vidcore.org/embed/' + path + '?autoplay=true',
+        'autoembed': f'https://autoembed.me/{kind}/tmdb/{hyphenated}?autoplay=1',
+        'nontongo': 'https://www.nontongo.win/embed/' + path,
+        'aniflow': f'https://api.aniflow.cc/embed/{path}/{audio}',
+        'vidlux': 'https://vidlux.xyz/embed/' + path + '?autoplay=true',
+        'vidora': 'https://vidora.ac/' + path + '?autoplay=true',
+        'vidspark': 'https://vidspark.to/' + path,
+        'yapgrid': 'https://yapgrid.com/embed/' + path + '?autoplay=1',
+        'embedwave': 'https://embedwave.cc/embed/' + path,
+        'cinesrc': f'https://cinesrc.st/embed/{kind}/{mid}' + ('?s=1&e=1' if tv else ''),
+        'stellar': f'https://stellar.rip/en/watch/embed/{kind}/{hyphenated}',
+        'screenscape': f'https://flix.screenscape.me/embed?tmdb={mid}&type={kind}' + ('&s=1&e=1' if tv else ''),
+        'vidy': 'https://vidy.st/' + path + '?autoplay=true',
+        'primesrc': f'https://primesrc.me/embed/{kind}?tmdb={mid}' + episode,
+        'flix-1ani': f'https://flix.1ani.me/embed/tmdb-{kind}-{hyphenated}',
+        'moviesapi': f'https://moviesapi.club/{kind}/{hyphenated}',
+        'filmku': f'https://filmku.stream/embed/series?tmdb={mid}&sea=1&epi=1' if tv else f'https://filmku.stream/embed/{mid}',
+        'embedsito': f'https://embedsito.com/series/{mid}/1/1' if tv else f'https://embedsito.com/movies/{mid}',
+        'vsembed': 'https://vsembed.ru/embed/' + path,
+        'videasy-ws': 'https://player.videasy.ws/embed/' + path,
+        'vidcore-io': 'https://vidcore.io/' + path,
+        'vaplayer': f'https://streamdata.vaplayer.ru/api.php?tmdb={mid}&type={kind}' + episode,
     }
 
 
@@ -108,7 +126,8 @@ class Browser:
             self.prefix=''
 
     def sample(self, url, minimum, maximum):
-        allowed={urlsplit(url).hostname}
+        host = urlsplit(url).hostname
+        allowed = {host, host.removeprefix('www.'), 'www.' + host.removeprefix('www.')}
         started=time.monotonic(); first=None; clicked=set(); observations=set(); initial=None
         def result(status):
             return {'status':status,'startup_ms':None if first is None else round((first-started)*1000),
@@ -187,14 +206,16 @@ def main():
                 report['chrome']=b.version
                 if report['control']['status']!='fast':raise RuntimeError('H.264 playback control failed: '+str(report['control']))
                 print('H.264 control:',report['control'],flush=True)
-                names=list(candidates('film')); contenders=set(names)
+                names = BROWSER_POOL
+                contenders = set(names)
                 for repeat in (1,2):
                     # Confirm only providers that started both titles fast on the first pass.
                     for case,(_kind,_id,_title,minimum,maximum) in cases.items():
-                        for name,url in candidates(case).items():
+                        urls = candidates(case)
+                        for name in names:
                             if repeat==2 and name not in contenders:continue
                             try:
-                                with b.session():row=b.sample(url,minimum,maximum)
+                                with b.session():row=b.sample(urls[name],minimum,maximum)
                             except (RuntimeError,TimeoutError,URLError) as exc:
                                 row={'status':'unverified','reason':type(exc).__name__,'startup_ms':None}
                             report['trials'].append(dict(provider=name,case=case,repeat=repeat,**row));print(name,case,repeat,row,flush=True)
