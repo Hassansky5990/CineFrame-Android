@@ -358,6 +358,7 @@ fun CineFrameRoot() {
                     onWebError = vm::onWebError,
                     onProgress = vm::onProgress,
                     onHeartbeat = vm::onHeartbeat,
+                    onPlaybackStarted = vm::onPlaybackStarted,
                     onPlaybackEnded = vm::onPlaybackEnded,
                     onRetry = vm::retry,
                     onOpenProviderSheet = vm::openProviderSheet,

@@ -143,11 +143,12 @@ class LibraryStore(context: Context) {
 
     // ---- Provider health ----
 
-    fun stat(provider: String): ProviderStat = stats[provider] ?: ProviderStat()
+    internal fun stat(provider: String, kind: PlaybackKind): ProviderStat =
+        stats["${kind.storageKey}:$provider"] ?: ProviderStat()
 
-    fun noteProvider(provider: String, ok: Boolean, latencyMs: Long = 0) {
-        val s = stat(provider)
-        stats[provider] = if (ok) {
+    internal fun noteProvider(provider: String, kind: PlaybackKind, ok: Boolean, latencyMs: Long = 0) {
+        val s = stat(provider, kind)
+        stats["${kind.storageKey}:$provider"] = if (ok) {
             s.copy(ok = s.ok + 1, consecutiveBad = 0, lastLatencyMs = latencyMs.takeIf { it > 0 } ?: s.lastLatencyMs)
         } else {
             s.copy(bad = s.bad + 1, consecutiveBad = s.consecutiveBad + 1)

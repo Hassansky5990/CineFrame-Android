@@ -83,9 +83,12 @@ basics. JSON comes from `org.json`, persistence from `SharedPreferences`, networ
 ## Playback and providers
 
 Playback is handled by third-party embed services. CineFrame does not host, store or
-distribute any media. Domains rotate constantly, which is why the player ranks servers by
-playback history and fails over on main-page errors or connection timeouts. A successful
-connection check means the page responded; it does not establish that the title will play.
+distribute any media. The player learns startup times from advancing video frames on this
+device, separately for films, series, animated films and animated series. Recently failed
+servers move down the list. Untested servers remain available in case a title has no fast
+option. A connection check only measures the page response, not playback speed.
+
+See [the December playback benchmark](docs/playback-benchmarks.md) for tested titles and timings.
 
 Metadata and artwork are provided by TMDB. This product uses the TMDB API but is not
 endorsed or certified by TMDB.

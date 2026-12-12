@@ -65,4 +65,26 @@ class ProvidersTest {
         assertEquals("vidzee", order.last())
         assertEquals(Providers.defaultOrder.filter { it !in stats }, order.filter { it !in stats })
     }
+
+    @Test fun `an untried server is preferred to one with a slow playback start`() {
+        val stats = mapOf("vidlink" to ProviderStat(ok = 1, lastLatencyMs = 5_000),
+            "vidzee" to ProviderStat(ok = 3, lastLatencyMs = 5_001))
+        val order = Providers.ordered { stats[it] ?: ProviderStat() }.map { it.id }
+        assertEquals("vidlink", order.first())
+        assertEquals("vidzee", order.last())
+    }
+
+    @Test fun `film series and animation histories do not overlap`() {
+        val animation = listOf(16)
+        assertEquals(PlaybackKind.Movie, PlaybackKind.forItem(movie))
+        assertEquals(PlaybackKind.Series, PlaybackKind.forItem(show))
+        assertEquals(PlaybackKind.AnimatedMovie, PlaybackKind.forItem(movie.copy(genreIds = animation)))
+        assertEquals(PlaybackKind.AnimatedSeries, PlaybackKind.forItem(show.copy(genreIds = animation)))
+        assertEquals(4, PlaybackKind.entries.map { it.storageKey }.distinct().size)
+    }
+
+    @Test fun `the expired 2Embed mirror is not a playback option`() {
+        assertFalse("2embedskin" in Providers.defaultOrder)
+        assertFalse(Providers.allProviders().any { "2embed.skin" in it.build(movie, 1, 1, 0) })
+    }
 }

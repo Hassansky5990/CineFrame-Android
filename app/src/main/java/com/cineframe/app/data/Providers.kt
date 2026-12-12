@@ -9,6 +9,18 @@ import kotlinx.coroutines.withContext
 
 data class ProbeResult(val provider: String, val reachable: Boolean, val latencyMs: Long, val status: Int?)
 
+internal enum class PlaybackKind(val storageKey: String) {
+    Movie("movie"), Series("series"), AnimatedMovie("animation-movie"), AnimatedSeries("animation-series");
+
+    companion object {
+        fun forItem(item: MediaItem): PlaybackKind = when {
+            16 in item.genreIds -> if (item.isTv) AnimatedSeries else AnimatedMovie
+            item.isTv -> Series
+            else -> Movie
+        }
+    }
+}
+
 /**
  * The stream ladder. Every provider takes a TMDB id, so no scraping or
  * resolving happens on the device - the embed service owns playback. The
@@ -87,10 +99,6 @@ object Providers {
                 append("hide", "progress,play,volume,time,fullscreen")
             }
         },
-        StreamProvider("2embedskin", "2Embed.skin") { item, s, e, _ ->
-            if (item.isTv) "https://www.2embed.skin/embedtv/${item.id}&s=$s&e=$e"
-            else "https://www.2embed.skin/embed/${item.id}"
-        },
         StreamProvider("multiembed", "MultiEmbed") { item, s, e, _ ->
             if (item.isTv) "https://multiembed.mov/?video_id=${item.id}&tmdb=1&s=$s&e=$e"
             else "https://multiembed.mov/?video_id=${item.id}&tmdb=1"
@@ -103,13 +111,23 @@ object Providers {
 
     fun allProviders(): List<StreamProvider> = all
 
-    fun ordered(stats: (String) -> ProviderStat): List<StreamProvider> =
-        all.sortedWith(
-            compareBy<StreamProvider> { stats(it.id).consecutiveBad }
-                .thenByDescending { stats(it.id).ok > 0 }
-                .thenBy { stats(it.id).lastLatencyMs.takeIf { ms -> ms > 0 } ?: Long.MAX_VALUE }
-                .thenBy { all.indexOf(it) }
+    fun ordered(stats: (String) -> ProviderStat): List<StreamProvider> {
+        val samples = all.associate { it.id to stats(it.id) }
+        return all.sortedWith(
+            compareBy<StreamProvider> { samples.getValue(it.id).consecutiveBad }
+                .thenBy { speedRank(samples.getValue(it.id)) }
+                .thenBy {
+                    val sample = samples.getValue(it.id)
+                    sample.lastLatencyMs.takeIf { ms -> sample.ok > 0 && ms > 0 } ?: Long.MAX_VALUE
+                }
         )
+    }
+
+    private fun speedRank(stat: ProviderStat): Int = when {
+        stat.ok <= 0 || stat.lastLatencyMs <= 0 -> 1
+        stat.lastLatencyMs <= 5_000 -> 0
+        else -> 2
+    }
 
     fun build(providerId: String, item: MediaItem, season: Int, episode: Int, resumeSeconds: Int): String =
         byId(providerId).build(item, season.coerceAtLeast(1), episode.coerceAtLeast(1), resumeSeconds)

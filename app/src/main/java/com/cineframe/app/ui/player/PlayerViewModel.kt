@@ -72,7 +72,11 @@ class PlayerViewModel(private val catalog: CatalogRepository, private val librar
         }
     }
 
-    private fun order() = Providers.ordered(library::stat).map { it.id }
+    private fun order(): List<String> {
+        val item = state.value.item ?: return Providers.defaultOrder
+        val kind = PlaybackKind.forItem(item)
+        return Providers.ordered { id -> library.stat(id, kind) }.map { it.id }
+    }
 
     private fun startServer(server: String, fresh: Boolean = false) {
         if (!online) { waitForConnection(); return }
@@ -109,7 +113,7 @@ class PlayerViewModel(private val catalog: CatalogRepository, private val librar
         if (!round.fail(attempt)) return
         watchdog?.cancel()
         val s = state.value
-        if (recordFailure) library.noteProvider(s.provider, ok = false)
+        if (recordFailure) s.item?.let { library.noteProvider(s.provider, PlaybackKind.forItem(it), ok = false) }
         val next = round.next(order())
         if (next == null) _state.update { it.copy(webLoading = false, allFailed = true, offerNext = false,
             error = "None of the servers could open this title. Try again later or choose a server.") }
@@ -155,16 +159,22 @@ class PlayerViewModel(private val catalog: CatalogRepository, private val librar
 
     fun onProgress(attempt: Int, seconds: Int, length: Int) {
         if (!round.accepts(attempt) || seconds <= 0 || (length > 0 && seconds > length + 2L)) return
-        if (!confirmed) {
-            onHeartbeat(attempt)
-            confirmed = true
-            library.noteProvider(state.value.provider, ok = true, latencyMs = SystemClock.elapsedRealtime() - attemptStarted)
-        }
         if (seconds == position && length == duration) return
         position = seconds
         if (length > 0) duration = length
         dirty = true
         if (SystemClock.elapsedRealtime() - lastSave >= 24_000) saveProgressNow()
+    }
+
+    fun onPlaybackStarted(attempt: Int, confirmationMs: Int) {
+        if (!round.accepts(attempt) || confirmed || confirmationMs !in 0..4_000) return
+        val s = state.value
+        val item = s.item ?: return
+        val startupMs = SystemClock.elapsedRealtime() - attemptStarted - confirmationMs
+        if (startupMs <= 0) return
+        confirmed = true
+        onHeartbeat(attempt)
+        library.noteProvider(s.provider, PlaybackKind.forItem(item), ok = true, latencyMs = startupMs)
     }
 
     fun saveProgressNow() {
