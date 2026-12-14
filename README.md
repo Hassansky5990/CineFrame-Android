@@ -19,6 +19,7 @@ the player shell are all native.
 - **Title pages** - play, save or open the trailer. Switch between the story, cast credits and
   episodes instead of scrolling through one to reach the next. Cast names open their filmographies.
 - **Screening room** - in portrait, the title and server controls sit below the picture.
+  The picker opens on the **Best six** routes and keeps the rest under **More servers**.
   Connection failures advance to the next server. If a page opens but can't report video
   progress, you decide when to switch. Use **Change server → Check connections** to see
   which pages respond from your device. Selecting the current server closes the picker;
@@ -82,11 +83,16 @@ basics. JSON comes from `org.json`, persistence from `SharedPreferences`, networ
 
 ## Playback and providers
 
-Playback is handled by third-party embed services. CineFrame does not host, store or
+Playback is handled by 25 third-party embed services. CineFrame does not host, store or
 distribute any media. The player learns startup times from advancing video frames on this
 device, separately for films, series, animated films and animated series. Recently failed
 servers move down the list. Untested servers remain available in case a title has no fast
 option. A connection check only measures the page response, not playback speed.
+
+The **Best six** section starts with the routes that reached confirmed playback in the
+latest benchmark, then the two longest-running defaults: CineSrc, ShuttleTV, Vidora,
+VidZee, VixSrc and VidLink. The other 19 routes stay one tap away under **More servers**;
+the app still promotes any server that proves faster on your device.
 
 See [the December playback benchmark](docs/playback-benchmarks.md) for tested titles and timings.
 

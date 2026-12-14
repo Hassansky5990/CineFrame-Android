@@ -19,6 +19,7 @@ import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -43,6 +44,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -86,7 +89,9 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.cineframe.app.data.ProbeResult
 import com.cineframe.app.data.Providers
+import com.cineframe.app.data.StreamProvider
 import com.cineframe.app.ui.components.FrameMark
 import com.cineframe.app.ui.theme.CanvasColor
 import com.cineframe.app.ui.theme.Hairline
@@ -560,40 +565,54 @@ private fun PlayerSheet(
             }
         }
 
-        val servers = remember(state.item, state.provider) {
-            Providers.allProviders(state.item).sortedByDescending { it.id == state.provider }
-        }
+        val featured = remember(state.item) { Providers.featured() }
+        val more = remember(state.item) { Providers.more() }
+        val leaderIds = remember(featured) { featured.map { it.id }.toSet() }
+        var showMore by remember(state.item, state.provider) { mutableStateOf(state.provider !in leaderIds) }
+
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Servers", style = MaterialTheme.typography.titleMedium, color = TextPrimary, modifier = Modifier.weight(1f))
+            Text("Best six", style = MaterialTheme.typography.titleMedium, color = TextPrimary, modifier = Modifier.weight(1f))
             TextButton(onClick = onRunDiagnostics, enabled = state.item != null && !state.diagnosticsRunning && !state.waitingForNetwork) {
-                Text(if (state.diagnosticsRunning) "Checked ${state.diagnostics.size}/${servers.size}" else "Check connections")
+                Text(if (state.diagnosticsRunning) "Checked ${state.diagnostics.size}/${featured.size + more.size}" else "Check connections")
             }
         }
+        Text(
+            "Measured leaders first, then two long-running backups.",
+            style = MaterialTheme.typography.labelMedium,
+            color = TextMuted,
+        )
 
         val diagnostics = remember(state.diagnostics) { state.diagnostics.associateBy { it.provider } }
 
-        Column(Modifier.selectableGroup()) { servers.forEach { provider ->
-            val current = provider.id == state.provider
-            val probe = diagnostics[provider.id]
+        Column(Modifier.selectableGroup()) { featured.forEach { provider ->
+            ProviderChoice(provider, provider.id == state.provider, diagnostics[provider.id], onSwitchProvider)
+        } }
+
+        if (more.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
             Row(
                 Modifier
                     .fillMaxWidth()
                     .clip(SoftShape)
-                    .background(if (current) SurfaceHigh else Color.Transparent)
-                    .selectable(current, role = Role.RadioButton) { onSwitchProvider(provider.id) }.heightIn(min = 52.dp)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .clickable { showMore = !showMore }
+                    .padding(horizontal = 4.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RadioButton(selected = current, onClick = null)
-                Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                    Text(provider.label, color = TextPrimary, style = MaterialTheme.typography.titleMedium)
-                    if (probe != null) Text(when { probe.reachable -> "Responded in ${probe.latencyMs} ms"; probe.status != null -> "HTTP ${probe.status}"; else -> "No response" },
-                        color = if (probe.reachable) Green else Red, style = MaterialTheme.typography.labelMedium)
+                Column(Modifier.weight(1f)) {
+                    Text("More servers", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                    if (!showMore) Text("${more.size} additional routes", style = MaterialTheme.typography.labelMedium, color = TextMuted)
                 }
-                if (current) Text("Selected", color = Petal, style = MaterialTheme.typography.labelMedium)
+                Icon(
+                    if (showMore) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = if (showMore) "Hide additional servers" else "Show additional servers",
+                    tint = TextMuted,
+                )
             }
-        } }
+            if (showMore) Column(Modifier.selectableGroup()) { more.forEach { provider ->
+                ProviderChoice(provider, provider.id == state.provider, diagnostics[provider.id], onSwitchProvider)
+            } }
+        }
 
         Spacer(Modifier.height(12.dp))
         HorizontalDivider(color = Hairline)
@@ -619,6 +638,32 @@ private fun PlayerSheet(
                 color = TextMuted.copy(alpha = 0.8f),
             )
         }
+    }
+}
+
+@Composable
+private fun ProviderChoice(
+    provider: StreamProvider,
+    current: Boolean,
+    probe: ProbeResult?,
+    onSwitchProvider: (String) -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(SoftShape)
+            .background(if (current) SurfaceHigh else Color.Transparent)
+            .selectable(current, role = Role.RadioButton) { onSwitchProvider(provider.id) }.heightIn(min = 52.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = current, onClick = null)
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text(provider.label, color = TextPrimary, style = MaterialTheme.typography.titleMedium)
+            if (probe != null) Text(when { probe.reachable -> "Responded in ${probe.latencyMs} ms"; probe.status != null -> "HTTP ${probe.status}"; else -> "No response" },
+                color = if (probe.reachable) Green else Red, style = MaterialTheme.typography.labelMedium)
+        }
+        if (current) Text("Selected", color = Petal, style = MaterialTheme.typography.labelMedium)
     }
 }
 
