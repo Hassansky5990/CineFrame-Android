@@ -32,7 +32,14 @@ CASES = {
     'anime-film-second': ('movie', 128, 'Princess Mononoke', 7700, 8500),
 }
 GROUPS = ('film', 'series', 'anime-series', 'anime-film')
-BROWSER_POOL = ('cinesrc',)
+# The exact 25 routes offered by the app after the provider expansion.
+BROWSER_POOL = (
+    'vidzee', 'vixsrc', 'vidlink', 'vidnest', 'vidsrcto',
+    'vidsrcsu', 'embedheaven', '2embedcc', 'vidrift', 'cinesrc',
+    'autoembed', 'nontongo', 'aniflow', 'vidlux', 'vidora',
+    'embedwave', 'primesrc', 'vsembed', 'videasy-ws', 'vidsrcsh',
+    'stellar', 'vidy', 'shuttletv', 'streamimdb', 'flixer',
+)
 FAST_SECONDS = 5.0
 CONTROL = 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4'
 CONTROL_SHA256 = '0cd83d944a6ca7822b4a8306cecc60a36e859b041f6702c6a1ad9ead78924451'
@@ -46,27 +53,31 @@ def candidates(case):
     episode = '&season=1&episode=1' if tv else ''
     audio = quote('audio="japanese"' if case.startswith('anime-') else 'audio="english"', safe='=')
     return {
+        'vidzee': f'https://player.vidzee.wtf/embed/{path}',
+        'vixsrc': f'https://vixsrc.to/{path}',
+        'vidlink': 'https://vidlink.pro/' + path + '?autoplay=true',
+        'vidnest': 'https://vidnest.fun/' + path,
+        'vidsrcto': 'https://vidsrc.to/embed/' + path,
+        'vidsrcsu': 'https://vidsrc.su/embed/' + path,
+        'embedheaven': 'https://player.embedheaven.st/' + path + '?autoplay=1&showServersTab=0',
+        '2embedcc': f'https://www.2embed.cc/embedtv/{mid}&s=1&e=1' if tv else f'https://www.2embed.cc/embed/{mid}',
+        'vidrift': 'https://embed.vidrift.net/embed/' + path,
+        'cinesrc': f'https://cinesrc.st/embed/{kind}/{mid}' + ('?s=1&e=1&autonext=false' if tv else ''),
         'autoembed': f'https://autoembed.me/{kind}/tmdb/{hyphenated}?autoplay=1',
         'nontongo': 'https://www.nontongo.win/embed/' + path,
         'aniflow': f'https://api.aniflow.cc/embed/{path}/{audio}',
         'vidlux': 'https://vidlux.xyz/embed/' + path + '?autoplay=true',
         'vidora': 'https://vidora.ac/' + path + '?autoplay=true',
-        'vidspark': 'https://vidspark.to/' + path,
-        'yapgrid': 'https://yapgrid.com/embed/' + path + '?autoplay=1',
         'embedwave': 'https://embedwave.cc/embed/' + path,
-        'cinesrc': f'https://cinesrc.st/embed/{kind}/{mid}' + ('?s=1&e=1&autonext=false' if tv else ''),
-        'stellar': f'https://stellar.rip/en/watch/embed/{kind}/{hyphenated}',
-        'screenscape': f'https://flix.screenscape.me/embed?tmdb={mid}&type={kind}' + ('&s=1&e=1' if tv else ''),
-        'vidy': 'https://vidy.st/' + path + '?autoplay=true',
         'primesrc': f'https://primesrc.me/embed/{kind}?tmdb={mid}' + episode,
-        'flix-1ani': f'https://flix.1ani.me/embed/tmdb-{kind}-{hyphenated}',
-        'moviesapi': f'https://moviesapi.club/{kind}/{hyphenated}',
-        'filmku': f'https://filmku.stream/embed/series?tmdb={mid}&sea=1&epi=1' if tv else f'https://filmku.stream/embed/{mid}',
-        'embedsito': f'https://embedsito.com/series/{mid}/1/1' if tv else f'https://embedsito.com/movies/{mid}',
         'vsembed': 'https://vsembed.ru/embed/' + path,
         'videasy-ws': 'https://player.videasy.ws/embed/' + path,
-        'vidcore-io': 'https://vidcore.io/' + path,
-        'vaplayer': f'https://streamdata.vaplayer.ru/api.php?tmdb={mid}&type={kind}' + episode,
+        'vidsrcsh': 'https://vidsrc.sh/embed/' + path + '?autoplay=1',
+        'stellar': f'https://stellar.rip/en/watch/embed/{kind}/{hyphenated}',
+        'vidy': 'https://vidy.st/' + path + '?autoplay=true',
+        'shuttletv': f'https://shuttletv.pk/watch/{mid}' + ('?s=1&e=1' if tv else ''),
+        'streamimdb': 'https://streamimdb.ru/embed/' + path,
+        'flixer': 'https://flixer.gd/watch/' + path,
     }
 
 
@@ -180,6 +191,8 @@ class Browser:
 
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('group',choices=GROUPS);parser.add_argument('output',type=Path);args=parser.parse_args()
+    if len(BROWSER_POOL) != 25 or len(set(BROWSER_POOL)) != 25:
+        raise RuntimeError('Playback matrix must contain 25 distinct providers')
     cases={case:CASES[case] for case in (args.group,args.group+'-second')}
     report={'date':datetime.now(timezone.utc).isoformat(),'group':args.group,'fast_limit_seconds':FAST_SECONDS,'cases':cases,'trials':[]}
     with tempfile.TemporaryDirectory() as directory, socket.socket() as sock:
@@ -220,6 +233,15 @@ def main():
                     contenders={n for n in contenders if all(r['status']=='fast' for r in report['trials'] if r['provider']==n)}
                 ranked=sorted(contenders,key=lambda n:statistics.median(r['startup_ms'] for r in report['trials'] if r['provider']==n))
                 report['qualified']=ranked
+                best_six = {}
+                for sample in cases:
+                    leaders = []
+                    for name in names:
+                        trials = [t for t in report['trials'] if t['provider'] == name and t['case'] == sample and t['repeat'] == 1]
+                        if len(trials) == 1 and trials[0]['status'] == 'fast' and trials[0].get('startup_ms', FAST_SECONDS * 1000 + 1) <= FAST_SECONDS * 1000:
+                            leaders.append((name, trials[0]['startup_ms']))
+                    best_six[sample] = [name for name, _ in sorted(leaders, key=lambda pair: pair[1])[:6]]
+                report['best_six_per_sample'] = best_six
                 args.output.write_text(json.dumps(report,indent=2))
                 verdict=', '.join(ranked) if ranked else 'None qualified'
                 print('Qualified:',verdict)
