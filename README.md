@@ -39,44 +39,10 @@ the player shell are all native.
 Tap **Discover** or **Library** again to return to the top of the current list. Tap **Search**
 again to type a query. Switching tabs keeps your place, including when you use **Find a title** from Library.
 
-## Build it
-
-You need JDK 17 and Android SDK 34 (platform + build-tools). Android Studio works, or from
-the command line:
-
-```sh
-git clone https://github.com/Hassansky5990/CineFrame-Android.git
-cd CineFrame-Android
-echo "sdk.dir=$HOME/Android/Sdk" > local.properties
-gradle :app:assembleDebug
-```
-
-The APK lands in `app/build/outputs/apk/debug/`.
-
-For the optimized build, run `gradle :app:assembleRelease`. It enables R8 code and resource
-shrinking and is signed with the debug key so it can update over a debug install. Replace the
-signing config with a real keystore before publishing. The APK lands in
-`app/build/outputs/apk/release/`.
-
-Run the unit tests and Android lint with `gradle :app:testDebugUnitTest :app:lintDebug`.
-
-To see the actual Compose layouts without installing an APK, open
-[`CinemaPreviews.kt`](app/src/debug/java/com/cineframe/app/ui/CinemaPreviews.kt) in Android Studio's
-Design view with the debug variant selected. It includes a narrow phone, a tablet and enlarged text.
-For the bottom bar, [view the design](docs/navigation.svg) or tap between tabs in Android Studio’s interactive `NavigationTicket` preview.
-
 ## The TMDB key
 
 Posters, ratings and episode data come from [TMDB](https://www.themoviedb.org). The app
 asks for an API key the first time you open it and stores it on the device.
-
-You can also bake a key into a build (handy for your own debug builds):
-
-```sh
-gradle :app:assembleDebug -PTMDB_API_KEY=your_key
-```
-
-or put `TMDB_API_KEY=your_key` in `local.properties`. Never commit a real key.
 
 ## How it's put together
 
