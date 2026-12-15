@@ -2,6 +2,7 @@ package com.cineframe.app.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.cineframe.app.data.LabStore
 import com.cineframe.app.data.LibraryStore
 import com.cineframe.app.data.SettingsStore
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +25,7 @@ data class SettingsState(
 class SettingsViewModel(
     private val settings: SettingsStore,
     private val library: LibraryStore,
+    private val lab: LabStore,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -83,6 +85,7 @@ class SettingsViewModel(
 
     fun clearLibrary() {
         library.clearAll()
+        lab.clear()
         _state.update { it.copy(watchlistCount = 0, historyCount = 0) }
     }
 }

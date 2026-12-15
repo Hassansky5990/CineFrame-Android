@@ -11,8 +11,8 @@ android {
         applicationId = "com.cineframe.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         // Optional build-time key: put TMDB_API_KEY=... in local.properties or
         // pass -PTMDB_API_KEY=... The app also lets you paste a key at runtime.
@@ -31,7 +31,14 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 removes unused code and resources. Compose debug builds are
+            // deliberately unoptimized; this is the build type to judge speed by.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            // Sideloadable build signed with the same debug key as the installed
+            // debug APK so it can update in place. Replace with a real keystore
+            // before publishing.
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

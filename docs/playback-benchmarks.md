@@ -39,14 +39,28 @@ and series. Vidora confirmed films and anime films. VidZee confirmed anime films
 fastest median of the run, but it stalled on the second title in films, series and anime
 series (7 fast trials out of 10).
 
-### Best six in the app
+### Default order in the app
 
-The player sheet opens with a **Best six** section and keeps the other routes under
-**More servers**. The order is CineSrc, ShuttleTV, Vidora, VidZee, VixSrc and VidLink.
-The first four are the routes above that reached confirmed advancing playback. VixSrc and
-VidLink are the two longest-running defaults; both loaded a video element in this run but
-did not advance from the hosted network, so they are listed as backups rather than
-confirmed results. The app still reorders servers from on-device playback health.
+The picker ranks all 25 routes and keeps the current leaders inline, with the rest under
+**More servers**. The published default order starts with CineSrc, ShuttleTV, Vidora, VidZee,
+VixSrc and VidLink. The first four are the routes above that reached confirmed advancing
+playback. VixSrc and VidLink are the two longest-running defaults; both loaded a video element
+in this run but did not advance from the hosted network, so they are listed as backups rather
+than confirmed results. On-device playback health reorders every route, so a phone can show a
+different order from this hosted run.
+
+### On-device server lab
+
+Settings → Server lab measures the same signal on the phone. A server counts only after
+decoded frames and the playhead both advance, not when its page loads. A quick run checks the
+current top six; a full run checks all 25, one at a time, with a 12-second limit per server.
+Fast, slow, no-playback and unreachable results are saved per category and change the
+player's order for films, series, anime series and anime films. The player sheet can launch
+the same check for the exact title that is playing; those ad-hoc results update provider
+health without replacing the saved category report.
+
+These lab runs are local evidence, not a rerun of the hosted benchmark. Network path, device
+codecs and provider region can all change the numbers.
 
 ShuttleTV came close in anime series (3.79 s on the first title, 5.15 s on the second) but
 was slow on anime films. Vidora had one fast series title before a 5.22 s second title and

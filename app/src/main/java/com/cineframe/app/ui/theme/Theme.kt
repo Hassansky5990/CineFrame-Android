@@ -17,6 +17,8 @@ internal val CatalogColors = lightColorScheme(
     background = Paper, onBackground = Ink, surface = Enamel, onSurface = Ink,
     surfaceVariant = Color(0xFFEFE7E6), onSurfaceVariant = MutedInk,
     outline = Color(0xFF8E7D87), outlineVariant = Color(0xFFDCCFD3), error = Color(0xFF972F44),
+    tertiary = Color(0xFF175C43), onTertiary = Enamel,
+    tertiaryContainer = Color(0xFFD5EFE3), onTertiaryContainer = Color(0xFF07301F),
     surfaceTint = Plum,
 )
 
@@ -26,6 +28,8 @@ internal val AuditoriumColors = darkColorScheme(
     background = Stage, onBackground = Enamel, surface = Color(0xFF261D28), onSurface = Enamel,
     surfaceVariant = Color(0xFF352936), onSurfaceVariant = Color(0xFFD5C5CD),
     outline = Color(0xFFA2909C), outlineVariant = Color(0xFF50414C), error = Color(0xFFFFB3BD),
+    tertiary = Color(0xFFB3DFCE), onTertiary = Velvet,
+    tertiaryContainer = Color(0xFF20483A), onTertiaryContainer = Color(0xFFD3F2E3),
     surfaceTint = Petal,
 )
 

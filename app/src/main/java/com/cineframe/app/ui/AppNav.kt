@@ -5,6 +5,9 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -51,12 +54,15 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import com.cineframe.app.CineFrameApplication
+import com.cineframe.app.data.LabTarget
+import com.cineframe.app.data.MediaItem
 import com.cineframe.app.ui.browse.BrowseScreen
 import com.cineframe.app.ui.browse.BrowseViewModel
 import com.cineframe.app.ui.detail.DetailScreen
 import com.cineframe.app.ui.detail.DetailViewModel
 import com.cineframe.app.ui.home.HomeScreen
 import com.cineframe.app.ui.home.HomeViewModel
+import com.cineframe.app.ui.lab.ServerLabScreen
 import com.cineframe.app.ui.library.LibraryScreen
 import com.cineframe.app.ui.library.LibraryViewModel
 import com.cineframe.app.ui.onboarding.OnboardingScreen
@@ -142,6 +148,10 @@ fun CineFrameRoot() {
             startDestination = if (container.settings.isConfigured || container.settings.onboardingDone) "home" else "onboarding",
             modifier = Modifier.then(if (inPlayer) Modifier else Modifier.widthIn(max = 960.dp))
                 .fillMaxSize().then(if (selectedTab == null && !inPlayer) Modifier.navigationBarsPadding() else Modifier),
+            enterTransition = { fadeIn(tween(180)) },
+            exitTransition = { fadeOut(tween(160)) },
+            popEnterTransition = { fadeIn(tween(180)) },
+            popExitTransition = { fadeOut(tween(160)) },
         ) {
             composable("onboarding") {
                 OnboardingScreen { apiKey, baseUrl ->
@@ -253,7 +263,7 @@ fun CineFrameRoot() {
 
             composable("settings") {
                 val vm = viewModel<SettingsViewModel>(
-                    factory = viewModelFactory<SettingsViewModel> { SettingsViewModel(it.settings, it.library) }
+                    factory = viewModelFactory<SettingsViewModel> { SettingsViewModel(it.settings, it.library, it.lab) }
                 )
                 val state by vm.state.collectAsStateWithLifecycle()
                 SettingsScreen(
@@ -266,7 +276,51 @@ fun CineFrameRoot() {
                     onToggleAdvanced = vm::toggleAdvanced,
                     onDataSaverChange = vm::setDataSaver,
                     onAutoplayChange = vm::setAutoplayNext,
+                    onOpenLab = { nav.navigate("lab") { launchSingleTop = true } },
                     onClearLibrary = vm::clearLibrary,
+                )
+            }
+
+            composable(
+                route = "lab?type={type}&id={id}&title={title}&season={season}&episode={episode}&genres={genres}",
+                arguments = listOf(
+                    navArgument("type") { defaultValue = "" },
+                    navArgument("id") { type = NavType.IntType; defaultValue = -1 },
+                    navArgument("title") { defaultValue = "" },
+                    navArgument("season") { type = NavType.IntType; defaultValue = 1 },
+                    navArgument("episode") { type = NavType.IntType; defaultValue = 1 },
+                    navArgument("genres") { defaultValue = "" },
+                ),
+            ) { entry ->
+                val type = entry.arguments?.getString("type").orEmpty()
+                val id = entry.arguments?.getInt("id") ?: -1
+                val title = entry.arguments?.getString("title").orEmpty()
+                val season = entry.arguments?.getInt("season") ?: 1
+                val episode = entry.arguments?.getInt("episode") ?: 1
+                val genres = remember(entry) {
+                    entry.arguments?.getString("genres").orEmpty().split(',')
+                        .mapNotNull { it.trim().toIntOrNull() }
+                }
+                val titleTarget = if (id > 0 && title.isNotBlank()) {
+                    LabTarget.title(
+                        MediaItem(
+                            id = id,
+                            mediaType = type.ifBlank { "movie" },
+                            title = title,
+                            genreIds = genres,
+                        ),
+                        season,
+                        episode,
+                    )
+                } else null
+                val reports by container.lab.reports.collectAsStateWithLifecycle()
+                ServerLabScreen(
+                    reports = reports,
+                    online = online,
+                    library = container.library,
+                    store = container.lab,
+                    titleTarget = titleTarget,
+                    onBack = { nav.popBackStack() },
                 )
             }
 
@@ -365,6 +419,17 @@ fun CineFrameRoot() {
                     onCloseProviderSheet = vm::closeProviderSheet,
                     onSwitchProvider = vm::switchProvider,
                     onRunDiagnostics = vm::runDiagnostics,
+                    onTestTitle = {
+                        vm.pauseForLab()
+                        state.item?.let { item ->
+                            nav.navigate(
+                                "lab?type=${item.mediaType}&id=${item.id}" +
+                                    "&title=${Uri.encode(item.title)}" +
+                                    "&season=${state.season}&episode=${state.episode}" +
+                                    "&genres=${item.genreIds.joinToString(",")}"
+                            ) { launchSingleTop = true }
+                        }
+                    },
                     onNextEpisode = vm::nextEpisode,
                     onPreviousEpisode = vm::previousEpisode,
                     onSaveProgress = vm::saveProgressNow,

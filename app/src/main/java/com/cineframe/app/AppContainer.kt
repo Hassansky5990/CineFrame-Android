@@ -3,6 +3,7 @@ package com.cineframe.app
 import android.content.Context
 import android.content.Intent
 import com.cineframe.app.data.CatalogRepository
+import com.cineframe.app.data.LabStore
 import com.cineframe.app.data.LibraryStore
 import com.cineframe.app.data.SettingsStore
 import com.cineframe.app.data.TmdbClient
@@ -17,6 +18,7 @@ class AppContainer(context: Context) {
     val client = TmdbClient(settings)
     val catalog = CatalogRepository(client, settings)
     val library = LibraryStore(context)
+    internal val lab = LabStore(context)
 
     /** Cold-start and onNewIntent intents, consumed by the nav host. */
     val incomingIntents = MutableStateFlow<Intent?>(null)

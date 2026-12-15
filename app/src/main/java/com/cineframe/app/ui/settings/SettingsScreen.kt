@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,10 +22,12 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -78,6 +81,7 @@ fun SettingsScreen(
     onToggleAdvanced: () -> Unit,
     onDataSaverChange: (Boolean) -> Unit,
     onAutoplayChange: (Boolean) -> Unit,
+    onOpenLab: () -> Unit,
     onClearLibrary: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -179,6 +183,27 @@ fun SettingsScreen(
                 checked = state.autoplayNext,
                 onChange = onAutoplayChange,
             )
+            HorizontalDivider(color = Hairline, modifier = Modifier.padding(vertical = 4.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(SoftShape)
+                    .clickable(role = Role.Button, onClick = onOpenLab)
+                    .heightIn(min = 64.dp)
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Speed, contentDescription = null, tint = Accent, modifier = Modifier.size(22.dp))
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text("Server lab", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Test which servers actually start playback fastest on this device.",
+                        color = TextMuted,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = TextMuted)
+            }
         }
 
         Group("Storage") {
@@ -196,7 +221,7 @@ fun SettingsScreen(
                 }
             }
             Text(
-                "Watchlist, continue-watching and server health are stored locally. Clearing them can't be undone.",
+                "Watchlist, continue-watching, server health and server lab results are stored locally. Clearing them can't be undone.",
                 color = TextMuted,
                 style = MaterialTheme.typography.labelMedium,
             )
@@ -257,7 +282,7 @@ fun SettingsScreen(
             title = { Text("Clear local library?", color = TextPrimary) },
             text = {
                 Text(
-                    "This removes your watchlist, viewing history, ratings, recent searches and server history from this device.",
+                    "This removes your watchlist, viewing history, ratings, recent searches, server history and server lab results from this device.",
                     color = TextMuted,
                 )
             },
@@ -335,7 +360,8 @@ private fun Group(title: String, content: @Composable () -> Unit) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(CardShape).background(Panel).padding(horizontal = 16.dp, vertical = 10.dp)
+                .clip(CardShape).background(Panel).border(1.dp, Hairline, CardShape)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
         ) { content() }
     }
 }

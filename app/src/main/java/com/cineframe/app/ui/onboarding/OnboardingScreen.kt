@@ -2,6 +2,7 @@ package com.cineframe.app.ui.onboarding
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,7 +15,12 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -30,11 +36,7 @@ fun OnboardingScreen(onStart: (String, String) -> Unit) {
     Column(Modifier.fillMaxSize().background(Paper).statusBarsPadding().imePadding().verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp)) {
-            Column(Modifier.fillMaxWidth().background(Petal, CardShape).padding(24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                FrameMark(Modifier.size(50.dp), Plum)
-                Text("CineFrame", color = Velvet, style = MaterialTheme.typography.headlineLarge)
-                Text("Find a film or series and keep a list for later.", color = Velvet, style = MaterialTheme.typography.bodyLarge)
-            }
+            OnboardingTicket()
             Spacer(Modifier.height(24.dp))
             Text("Connect your catalog", color = Ink, style = MaterialTheme.typography.titleLarge)
             Text("A TMDB API key loads titles, artwork and episodes. Your watchlist stays on this device.",
@@ -53,6 +55,40 @@ fun OnboardingScreen(onStart: (String, String) -> Unit) {
             Button(onClick = { onStart(apiKey, baseUrl) }, enabled = apiKey.isNotBlank() || baseUrl.isNotBlank(),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = PillShape) { Text("Open CineFrame") }
             TextButton(onClick = { onStart("", "") }, modifier = Modifier.fillMaxWidth()) { Text("Skip for now") }
+        }
+    }
+}
+
+@Composable
+private fun OnboardingTicket() {
+    val density = LocalDensity.current
+    var footer by remember { mutableIntStateOf(0) }
+    val seam = if (footer > 0) footer.toFloat() else with(density) { 46.dp.toPx() }
+    val shape = remember(seam) { AdmissionShape(seam) }
+    Column(Modifier.fillMaxWidth().clip(shape).background(Petal)) {
+        Column(
+            Modifier.padding(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FrameMark(Modifier.size(20.dp), Plum)
+                Text("A PRIVATE SCREENING ROOM", color = Plum.copy(alpha = .7f), style = MaterialTheme.typography.labelSmall)
+            }
+            Text("CineFrame", color = Velvet, style = MaterialTheme.typography.headlineLarge)
+            Text("Find a film or series, then keep a list for later.", color = Velvet.copy(alpha = .82f),
+                style = MaterialTheme.typography.bodyLarge)
+        }
+        Canvas(Modifier.fillMaxWidth().height(1.dp).padding(horizontal = 12.dp)) {
+            drawLine(Plum.copy(alpha = .4f), Offset(0f, size.height / 2), Offset(size.width, size.height / 2),
+                strokeWidth = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx())))
+        }
+        Row(
+            Modifier.fillMaxWidth().onSizeChanged { footer = it.height }.padding(horizontal = 24.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("ADMIT ONE", color = Plum, style = MaterialTheme.typography.labelSmall)
+            Text("Films · Series · Anime", color = Plum.copy(alpha = .78f), style = MaterialTheme.typography.labelMedium)
         }
     }
 }

@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -86,27 +87,33 @@ fun SearchScreen(state: SearchState, posterUrl: (String?) -> String?, onQueryCha
                     ChoiceTab(name, type == state.typeFilter, { onTypeFilter(type) })
                 }
             }
-            key(state.query, state.typeFilter) {
-                val list = rememberLazyListState()
-                val nearEnd by remember { derivedStateOf {
-                    val info = list.layoutInfo
-                    info.totalItemsCount > 0 && (info.visibleItemsInfo.lastOrNull()?.index ?: -1) >= info.totalItemsCount - 3
-                } }
-                LaunchedEffect(nearEnd, state.page) {
-                    if (nearEnd && state.results.isNotEmpty() && state.hasMore && state.error == null) onLoadMore()
+            val list = rememberLazyListState()
+            val nearEnd by remember(list) { derivedStateOf {
+                val info = list.layoutInfo
+                info.totalItemsCount > 0 && (info.visibleItemsInfo.lastOrNull()?.index ?: -1) >= info.totalItemsCount - 3
+            } }
+            LaunchedEffect(nearEnd, state.page) {
+                if (nearEnd && state.results.isNotEmpty() && state.hasMore && state.error == null) onLoadMore()
+            }
+            var seenToken by rememberSaveable { mutableStateOf(state.resultToken) }
+            LaunchedEffect(state.resultToken) {
+                if (state.resultToken != seenToken) {
+                    seenToken = state.resultToken
+                    list.scrollToItem(0)
                 }
-                LazyColumn(state = list, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp)) {
-                    if (state.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Accent, trackColor = SurfaceHigh) }
-                    items(state.results, key = { "${it.mediaType}-${it.id}" }) { item ->
-                        CatalogLine(item, posterUrl(item.posterPath)) { focus.clearFocus(); onOpenResult(item, state.query) }
-                    }
-                    if (state.error != null) item { ErrorState(state.error, if (state.page > 0) onLoadMore else onSubmit) }
-                    else if (!state.loading && state.results.isEmpty()) item {
-                        EmptyState("No matches on this page", "Try a different title or change the filter.")
-                        if (state.hasMore && !state.loadingMore) TextButton(onClick = onLoadMore) { Text("Search next page") }
-                    }
-                    if (state.loadingMore) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Accent, trackColor = SurfaceHigh) }
+            }
+            LazyColumn(state = list, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp)) {
+                if (state.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Accent, trackColor = SurfaceHigh) }
+                items(state.results, key = { "${it.mediaType}-${it.id}" }) { item ->
+                    CatalogLine(item, posterUrl(item.posterPath)) { focus.clearFocus(); onOpenResult(item, state.query) }
                 }
+                if (state.error != null) item { ErrorState(state.error, if (state.page > 0) onLoadMore else onSubmit) }
+                else if (!state.loading && state.results.isEmpty()) item {
+                    if (state.page > 0) EmptyState("No more matches", "Try a different title or change the filter.")
+                    else EmptyState("No matches found", "Check the spelling, or try a different title or filter.")
+                    if (state.hasMore && !state.loadingMore) TextButton(onClick = onLoadMore) { Text("Search next page") }
+                }
+                if (state.loadingMore) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Accent, trackColor = SurfaceHigh) }
             }
         }
     }

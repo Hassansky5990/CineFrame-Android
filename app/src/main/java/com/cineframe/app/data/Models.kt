@@ -1,8 +1,10 @@
 package com.cineframe.app.data
 
+import androidx.compose.runtime.Immutable
 import org.json.JSONArray
 import org.json.JSONObject
 
+@Immutable
 data class MediaItem(
     val id: Int,
     val mediaType: String,          // "movie" | "tv" | "person"
@@ -53,10 +55,13 @@ data class MediaItem(
     }
 }
 
+@Immutable
 data class Genre(val id: Int, val name: String)
 
+@Immutable
 data class CatalogPage(val items: List<MediaItem>, val hasMore: Boolean)
 
+@Immutable
 data class CastMember(
     val id: Int,
     val name: String,
@@ -64,10 +69,13 @@ data class CastMember(
     val profilePath: String?,
 )
 
+@Immutable
 data class Video(val key: String, val name: String, val site: String, val type: String)
 
+@Immutable
 data class Season(val number: Int, val name: String, val episodeCount: Int, val posterPath: String?)
 
+@Immutable
 data class Episode(
     val number: Int,
     val name: String,
@@ -78,6 +86,7 @@ data class Episode(
     val voteAverage: Double,
 )
 
+@Immutable
 data class MediaDetail(
     val item: MediaItem,
     val genres: List<Genre> = emptyList(),
@@ -95,6 +104,7 @@ data class MediaDetail(
         ?: videos.firstOrNull { it.site == "YouTube" }
 }
 
+@Immutable
 data class HistoryEntry(
     val item: MediaItem,
     val season: Int = 1,
@@ -130,6 +140,7 @@ data class HistoryEntry(
     }
 }
 
+@Immutable
 data class NextEpisode(
     val season: Int,
     val episode: Int,
@@ -137,6 +148,7 @@ data class NextEpisode(
     val name: String?,
 )
 
+@Immutable
 data class PersonDetail(
     val id: Int,
     val name: String,

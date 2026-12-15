@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -91,7 +92,7 @@ fun DetailScreen(
                         if (item.isTv) "$it min per episode" else "$it min" }).joinToString(", "), color = MutedInk,
                         style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
                     Text(item.title, Modifier.semantics { heading() }, color = Ink, style = MaterialTheme.typography.displayLarge,
-                        textAlign = TextAlign.Center)
+                        textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     if (detail.genres.isNotEmpty()) Text(detail.genres.joinToString(", ") { it.name }, color = MutedInk,
                         style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
                 }
@@ -148,7 +149,12 @@ fun DetailScreen(
                         }
                     }
                 }
-                Notes.Cast -> items(detail.cast) { member -> CreditLine(member, profileUrl(member.profilePath)) { onOpenPerson(member.id) } }
+                Notes.Cast -> itemsIndexed(
+                    detail.cast,
+                    key = { index, member -> "cast-$index-${member.id}-${member.character.orEmpty()}" },
+                ) { _, member ->
+                    CreditLine(member, profileUrl(member.profilePath)) { onOpenPerson(member.id) }
+                }
                 Notes.Episodes -> {
                     item(key = "seasons") {
                         LazyRow(Modifier.selectableGroup(), contentPadding = PaddingValues(horizontal = 16.dp)) {

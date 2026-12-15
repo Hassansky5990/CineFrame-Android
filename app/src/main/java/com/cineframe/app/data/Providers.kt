@@ -1,5 +1,6 @@
 package com.cineframe.app.data
 
+import androidx.compose.runtime.Immutable
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -7,6 +8,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+@Immutable
 data class ProbeResult(val provider: String, val reachable: Boolean, val latencyMs: Long, val status: Int?)
 
 internal enum class PlaybackKind(val storageKey: String) {

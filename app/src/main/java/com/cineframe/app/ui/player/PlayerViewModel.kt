@@ -1,6 +1,7 @@
 package com.cineframe.app.ui.player
 
 import android.os.SystemClock
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.cineframe.app.data.*
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
+@Immutable
 data class PlayerState(
     val booting: Boolean = true, val error: String? = null, val item: MediaItem? = null,
     val title: String = "", val provider: String = "", val providerLabel: String = "",
@@ -19,6 +21,7 @@ data class PlayerState(
     val message: String? = null, val allFailed: Boolean = false, val waitingForNetwork: Boolean = false,
     val offerNext: Boolean = false, val diagnostics: List<ProbeResult> = emptyList(),
     val diagnosticsRunning: Boolean = false, val providerSheetOpen: Boolean = false,
+    val ranking: List<String> = emptyList(), val speeds: Map<String, ProviderStat> = emptyMap(),
 )
 
 class PlayerViewModel(private val catalog: CatalogRepository, private val library: LibraryStore,
@@ -178,6 +181,18 @@ class PlayerViewModel(private val catalog: CatalogRepository, private val librar
         library.noteProvider(s.provider, PlaybackKind.forItem(item), ok = true, latencyMs = startupMs)
     }
 
+    /**
+     * The player page is destroyed while Server lab runs, so store the playhead
+     * in the current URL. Returning from the lab then reloads near where the
+     * viewer left off instead of restarting the film.
+     */
+    fun pauseForLab() {
+        saveProgressNow()
+        val s = state.value
+        val item = s.item ?: return
+        _state.update { it.copy(url = Providers.build(s.provider, item, s.season, s.episode, position)) }
+    }
+
     fun saveProgressNow() {
         if (!dirty) return
         val s = state.value
@@ -217,7 +232,13 @@ class PlayerViewModel(private val catalog: CatalogRepository, private val librar
         if (settings.autoplayNext && next() != null) nextEpisode() else showMessage("Episode finished.")
     }
 
-    fun openProviderSheet() = _state.update { it.copy(providerSheetOpen = true) }
+    fun openProviderSheet() {
+        val ordered = order()
+        val kind = state.value.item?.let { PlaybackKind.forItem(it) }
+        val speeds = if (kind == null) emptyMap() else Providers.catalog.associate { it.id to library.stat(it.id, kind) }
+        _state.update { it.copy(providerSheetOpen = true, ranking = ordered, speeds = speeds) }
+    }
+
     fun closeProviderSheet() = _state.update { it.copy(providerSheetOpen = false) }
 
     fun runDiagnostics() {

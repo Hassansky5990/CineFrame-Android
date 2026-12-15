@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Tune
@@ -66,6 +67,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -89,11 +91,16 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.cineframe.app.data.PLAYBACK_PROBE_JS
 import com.cineframe.app.data.ProbeResult
+import com.cineframe.app.data.ProviderLab
+import com.cineframe.app.data.ProviderStat
 import com.cineframe.app.data.Providers
 import com.cineframe.app.data.StreamProvider
 import com.cineframe.app.ui.components.FrameMark
+import com.cineframe.app.ui.theme.Accent
 import com.cineframe.app.ui.theme.CanvasColor
+import com.cineframe.app.ui.theme.Enamel
 import com.cineframe.app.ui.theme.Hairline
 import com.cineframe.app.ui.theme.Panel
 import com.cineframe.app.ui.theme.Petal
@@ -126,6 +133,7 @@ fun PlayerScreen(
     onCloseProviderSheet: () -> Unit,
     onSwitchProvider: (String) -> Unit,
     onRunDiagnostics: () -> Unit,
+    onTestTitle: () -> Unit,
     onNextEpisode: () -> Unit,
     onPreviousEpisode: () -> Unit,
     onSaveProgress: () -> Unit,
@@ -282,12 +290,12 @@ fun PlayerScreen(
 
                                 webViewClient = object : WebViewClient() {
                                     override fun onPageCommitVisible(view: WebView?, url: String?) {
-                                        view?.evaluateJavascript(PROGRESS_JS, null)
+                                        view?.evaluateJavascript(PLAYBACK_PROBE_JS, null)
                                     }
 
                                     override fun onPageFinished(view: WebView?, url: String?) {
                                         onPageFinished(attempt)
-                                        view?.evaluateJavascript(PROGRESS_JS, null)
+                                        view?.evaluateJavascript(PLAYBACK_PROBE_JS, null)
                                     }
 
                                     override fun onReceivedError(
@@ -456,6 +464,12 @@ fun PlayerScreen(
             )
         }
 
+        // A lab run can finish while this screen sits in the back stack, so
+        // measured speeds are refreshed whenever the sheet becomes visible.
+        LaunchedEffect(state.providerSheetOpen) {
+            if (state.providerSheetOpen) onOpenProviderSheet()
+        }
+
         if (state.providerSheetOpen) {
             ModalBottomSheet(
                 onDismissRequest = onCloseProviderSheet,
@@ -466,6 +480,7 @@ fun PlayerScreen(
                     state = state,
                     onSwitchProvider = onSwitchProvider,
                     onRunDiagnostics = onRunDiagnostics,
+                    onTestTitle = onTestTitle,
                     onNextEpisode = onNextEpisode,
                     onPreviousEpisode = onPreviousEpisode,
                     onRetry = onRetry,
@@ -522,6 +537,7 @@ private fun PlayerSheet(
     state: PlayerState,
     onSwitchProvider: (String) -> Unit,
     onRunDiagnostics: () -> Unit,
+    onTestTitle: () -> Unit,
     onNextEpisode: () -> Unit,
     onPreviousEpisode: () -> Unit,
     onRetry: () -> Unit,
@@ -536,7 +552,7 @@ private fun PlayerSheet(
         Text("Playback servers", style = MaterialTheme.typography.headlineLarge, color = TextPrimary)
         Spacer(Modifier.height(4.dp))
         Text(
-            "Choose another player, or check which servers respond from your connection.",
+            "Pick a server, or run a page check. Measured playback speed appears once a server has actually started video on this device.",
             style = MaterialTheme.typography.bodyMedium,
             color = TextMuted,
         )
@@ -551,7 +567,7 @@ private fun PlayerSheet(
                 Text("Episode", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onPreviousEpisode) {
-                        Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous episode", tint = Color.White)
+                        Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous episode", tint = TextPrimary)
                     }
                     Text(
                         "S${state.season} · E${state.episode}",
@@ -559,34 +575,51 @@ private fun PlayerSheet(
                         style = MaterialTheme.typography.labelLarge,
                     )
                     IconButton(onClick = onNextEpisode) {
-                        Icon(Icons.Rounded.SkipNext, contentDescription = "Next episode", tint = Color.White)
+                        Icon(Icons.Rounded.SkipNext, contentDescription = "Next episode", tint = TextPrimary)
                     }
                 }
             }
         }
 
-        val featured = remember(state.item) { Providers.featured() }
-        val more = remember(state.item) { Providers.more() }
+        val ordered = remember(state.ranking) {
+            val byId = Providers.catalog.associateBy { it.id }
+            val ids = state.ranking.ifEmpty { Providers.defaultOrder }
+            ids.mapNotNull { byId[it] }
+        }
+        val featured = remember(ordered) { ordered.take(6) }
+        val more = remember(ordered) { ordered.drop(6) }
         val leaderIds = remember(featured) { featured.map { it.id }.toSet() }
-        var showMore by remember(state.item, state.provider) { mutableStateOf(state.provider !in leaderIds) }
+        var showMore by remember(state.item, state.provider, leaderIds) { mutableStateOf(state.provider !in leaderIds) }
 
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Best six", style = MaterialTheme.typography.titleMedium, color = TextPrimary, modifier = Modifier.weight(1f))
+            Text("Playback order", style = MaterialTheme.typography.titleMedium, color = TextPrimary, modifier = Modifier.weight(1f))
             TextButton(onClick = onRunDiagnostics, enabled = state.item != null && !state.diagnosticsRunning && !state.waitingForNetwork) {
-                Text(if (state.diagnosticsRunning) "Checked ${state.diagnostics.size}/${featured.size + more.size}" else "Check connections")
+                Text(if (state.diagnosticsRunning) "Checked ${state.diagnostics.size}/${Providers.catalog.size}" else "Check pages")
             }
         }
         Text(
-            "Measured leaders first, then two long-running backups.",
+            "Tried in this order for this title on this device. Speed is measured only after decoded video starts.",
             style = MaterialTheme.typography.labelMedium,
             color = TextMuted,
         )
 
         val diagnostics = remember(state.diagnostics) { state.diagnostics.associateBy { it.provider } }
+        val fastestId = remember(state.speeds) {
+            state.speeds.entries
+                .filter { it.value.consecutiveBad == 0 && it.value.ok > 0 && it.value.lastLatencyMs > 0 }
+                .minByOrNull { it.value.lastLatencyMs }?.key
+        }
 
         Column(Modifier.selectableGroup()) { featured.forEach { provider ->
-            ProviderChoice(provider, provider.id == state.provider, diagnostics[provider.id], onSwitchProvider)
+            ProviderChoice(
+                provider = provider,
+                current = provider.id == state.provider,
+                probe = diagnostics[provider.id],
+                stat = state.speeds[provider.id],
+                fastest = provider.id == fastestId,
+                onSwitchProvider = onSwitchProvider,
+            )
         } }
 
         if (more.isNotEmpty()) {
@@ -610,9 +643,33 @@ private fun PlayerSheet(
                 )
             }
             if (showMore) Column(Modifier.selectableGroup()) { more.forEach { provider ->
-                ProviderChoice(provider, provider.id == state.provider, diagnostics[provider.id], onSwitchProvider)
+                ProviderChoice(
+                    provider = provider,
+                    current = provider.id == state.provider,
+                    probe = diagnostics[provider.id],
+                    stat = state.speeds[provider.id],
+                    fastest = provider.id == fastestId,
+                    onSwitchProvider = onSwitchProvider,
+                )
             } }
         }
+
+        Spacer(Modifier.height(14.dp))
+        FilledTonalButton(
+            onClick = onTestTitle,
+            enabled = state.item != null && !state.waitingForNetwork,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Test real playback for this title")
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "Opens Server lab and measures decoded playback, not just page responses.",
+            style = MaterialTheme.typography.labelMedium,
+            color = TextMuted,
+        )
 
         Spacer(Modifier.height(12.dp))
         HorizontalDivider(color = Hairline)
@@ -633,7 +690,7 @@ private fun PlayerSheet(
         if (state.diagnostics.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
             Text(
-                "A response means the server’s page opened. Playback availability depends on the title.",
+                "Page checks only confirm the server responded; they don’t test playback. The playback test above, or Server lab in Settings, measures decoded video.",
                 style = MaterialTheme.typography.labelMedium,
                 color = TextMuted.copy(alpha = 0.8f),
             )
@@ -646,6 +703,8 @@ private fun ProviderChoice(
     provider: StreamProvider,
     current: Boolean,
     probe: ProbeResult?,
+    stat: ProviderStat?,
+    fastest: Boolean,
     onSwitchProvider: (String) -> Unit,
 ) {
     Row(
@@ -659,79 +718,43 @@ private fun ProviderChoice(
     ) {
         RadioButton(selected = current, onClick = null)
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Text(provider.label, color = TextPrimary, style = MaterialTheme.typography.titleMedium)
-            if (probe != null) Text(when { probe.reachable -> "Responded in ${probe.latencyMs} ms"; probe.status != null -> "HTTP ${probe.status}"; else -> "No response" },
-                color = if (probe.reachable) Green else Red, style = MaterialTheme.typography.labelMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(provider.label, color = TextPrimary, style = MaterialTheme.typography.titleMedium)
+                if (fastest) {
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        "Fastest",
+                        color = Enamel,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier
+                            .clip(PillShape)
+                            .background(Accent)
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            val failedBefore = stat != null && stat.consecutiveBad > 0
+            val measured = stat?.takeIf { it.consecutiveBad == 0 && it.ok > 0 && it.lastLatencyMs > 0 }?.lastLatencyMs
+            val subtitle = when {
+                failedBefore -> "Recent failure"
+                measured != null -> "Playback started in ${ProviderLab.formatLatency(measured)}"
+                probe?.reachable == true -> "Page responded in ${probe.latencyMs} ms"
+                probe?.status != null -> "HTTP ${probe.status}"
+                probe != null -> "No response"
+                else -> null
+            }
+            if (subtitle != null) Text(
+                subtitle,
+                color = when {
+                    failedBefore -> Red
+                    measured != null && measured <= ProviderLab.FAST_MS -> Green
+                    measured != null -> TextMuted
+                    probe?.reachable == true -> Green
+                    else -> Red
+                },
+                style = MaterialTheme.typography.labelMedium,
+            )
         }
         if (current) Text("Selected", color = Petal, style = MaterialTheme.typography.labelMedium)
     }
 }
-
-private const val PROGRESS_JS = """
-(function(){
-  if (window.__cfProbe) return; window.__cfProbe = true;
-  var last = -1, savedAt = 0, started = false, sampled = null;
-  var installedAt = performance.now();
-
-  function findVideo() {
-    var video = document.querySelector('video');
-    if (video) return video;
-    var frames = document.querySelectorAll('iframe');
-    for (var i = 0; i < frames.length; i++) {
-      var doc = frames[i].contentDocument;
-      var nested = doc && doc.querySelector('video');
-      if (nested) return nested;
-    }
-    return null;
-  }
-
-  // Verify that decoded frames and the playhead both advance, not just metadata or a seek.
-  function checkStartup(v, now) {
-    if (started || now - installedAt > 45000) return;
-    if (!v || v.paused || v.seeking || v.readyState < 2 || v.videoWidth <= 0 ||
-        v.clientWidth <= 0 || v.clientHeight <= 0 || !Number.isFinite(v.duration) || v.duration < 300) {
-      sampled = null;
-      return;
-    }
-    var quality = v.getVideoPlaybackQuality && v.getVideoPlaybackQuality();
-    var frames = quality ? quality.totalVideoFrames - quality.droppedVideoFrames : v.webkitDecodedFrameCount;
-    if (!(frames > 0)) return;
-    if (!sampled || sampled.video !== v || now - sampled.at > 4000 || v.currentTime < sampled.position) {
-      sampled = {video: v, position: v.currentTime, frames: frames, at: now};
-      return;
-    }
-    var elapsed = now - sampled.at;
-    var advanced = v.currentTime - sampled.position;
-    var expected = elapsed / 1000 * v.playbackRate;
-    if (advanced > expected + .35 || advanced < expected - .65) {
-      sampled = null;
-    } else if (advanced >= 2 && frames > sampled.frames) {
-      started = true;
-      CFBridge.started(Math.round(elapsed));
-    }
-  }
-
-  function tick() {
-    try {
-      var v = findVideo(), now = performance.now();
-      checkStartup(v, now);
-      if (v && now - savedAt >= 4000 && v.currentTime > 0 && Math.abs(v.currentTime - last) > 3) {
-        last = v.currentTime;
-        savedAt = now;
-        CFBridge.post(Math.floor(v.currentTime), Math.floor(v.duration || 0));
-      }
-      if (v && v.readyState >= 2 && !v.__cfAlive) {
-        v.__cfAlive = true;
-        try { CFBridge.alive(); } catch(e){}
-      }
-      if (v && !v.__cfTagged) {
-        v.__cfTagged = true;
-        v.addEventListener('ended', function(){ try { CFBridge.ended(); } catch(e){} });
-      }
-    } catch(e){}
-    var age = performance.now() - installedAt;
-    setTimeout(tick, started || age > 45000 ? 4000 : age > 12000 ? 1000 : 200);
-  }
-  tick();
-})();
-"""

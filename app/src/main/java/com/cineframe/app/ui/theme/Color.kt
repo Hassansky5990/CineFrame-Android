@@ -24,4 +24,4 @@ val Accent: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorSch
 val Hairline: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.outlineVariant
 val Red: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.error
 val Gold = Color(0xFF80521C)
-val Green = Color(0xFFB3DFCE)
+val Green: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.tertiary

@@ -3,6 +3,7 @@ package com.cineframe.app.ui.home
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -90,7 +91,12 @@ fun HomeScreen(
             }
             state.shelves.forEach { shelf ->
                 item(key = "heading-${shelf.route}") {
-                    SectionHeader(shelf.title, action = { TextButton(onClick = { onSeeAll(shelf.route) }) { Text("View all") } })
+                    SectionHeader(shelf.title, action = {
+                        TextButton(onClick = { onSeeAll(shelf.route) }) {
+                            Text("View all")
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(17.dp))
+                        }
+                    })
                 }
                 item(key = "shelf-${shelf.route}") {
                     if (shelf.route == "trending") TrendingStrip(shelf.items, backdropUrl, posterUrl, onOpenDetail)
@@ -209,7 +215,8 @@ private fun TrendingStrip(media: List<MediaItem>, stillUrl: (String?) -> String?
 
 @Composable
 private fun ResumeSlip(entry: HistoryEntry, artwork: String?, onPlay: () -> Unit) {
-    Row(Modifier.width(294.dp).clip(SoftShape).background(Panel).clickable(role = Role.Button, onClick = onPlay).padding(10.dp),
+    Row(Modifier.width(294.dp).clip(SoftShape).background(Panel).border(1.dp, Hairline, SoftShape)
+            .clickable(role = Role.Button, onClick = onPlay).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Box(contentAlignment = Alignment.Center) {
             FilmArt(artwork, Modifier.size(80.dp, 54.dp).clip(SmallShape))

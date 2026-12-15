@@ -8,11 +8,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -20,6 +22,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.cineframe.app.R
 import com.cineframe.app.ui.theme.*
 
@@ -32,7 +35,11 @@ fun FrameMark(modifier: Modifier = Modifier, color: Color = Accent) {
 fun FilmArt(url: String?, modifier: Modifier = Modifier) {
     Box(modifier.background(Blush), contentAlignment = Alignment.Center) {
         FrameMark(Modifier.fillMaxSize(.34f), color = Plum.copy(alpha = .56f))
-        if (url != null) AsyncImage(url, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (url != null) {
+            val context = LocalContext.current
+            val request = remember(url) { ImageRequest.Builder(context).data(url).crossfade(220).build() }
+            AsyncImage(request, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
     }
 }
 
@@ -41,7 +48,11 @@ fun CreditPortrait(name: String, url: String?, modifier: Modifier = Modifier) {
     Box(modifier.background(Blush), contentAlignment = Alignment.Center) {
         val initials = name.split(' ').filter(String::isNotBlank).take(2).joinToString("") { it.first().uppercase() }
         Text(initials, color = Plum, style = MaterialTheme.typography.titleLarge)
-        if (url != null) AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (url != null) {
+            val context = LocalContext.current
+            val request = remember(url) { ImageRequest.Builder(context).data(url).crossfade(220).build() }
+            AsyncImage(request, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
     }
 }
 

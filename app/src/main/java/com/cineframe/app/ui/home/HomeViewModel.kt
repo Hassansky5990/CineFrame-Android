@@ -1,20 +1,26 @@
 package com.cineframe.app.ui.home
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.cineframe.app.data.*
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+@Immutable
 data class NewEpisodeItem(val item: MediaItem, val season: Int, val episode: Int, val title: String?)
+@Immutable
 data class Shelf(val title: String, val items: List<MediaItem>, val route: String)
 
+@Immutable
 data class HomeState(
     val loading: Boolean = true,
     val error: String? = null,
@@ -97,11 +103,21 @@ class HomeViewModel(private val catalog: CatalogRepository, private val library:
         val history = library.history.value
         val window = AiringWindow.thisWeek()
         val anchor = history.firstOrNull()
-        val episodes = mutableListOf<NewEpisodeItem>()
         val seeds = (listOfNotNull(anchor) + history.filter { it.item.isTv }.take(4)).distinctBy { it.item.mediaType to it.item.id }
+        // Up to five detail reads in parallel: the history strip should not wait
+        // on a serial chain of TMDB round trips.
+        val details = coroutineScope {
+            seeds.map { entry ->
+                async {
+                    entry to try { catalog.detail(entry.item) } catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { null }
+                }
+            }.awaitAll()
+        }
+        val episodes = mutableListOf<NewEpisodeItem>()
         var recommendations = emptyList<MediaItem>()
-        for (entry in seeds) {
-            val detail = try { catalog.detail(entry.item) } catch (e: CancellationException) { throw e } catch (_: Exception) { continue }
+        details.forEach { (entry, detail) ->
+            if (detail == null) return@forEach
             if (entry == anchor) recommendations = detail.recommendations
             window.unwatched(detail, entry)?.let { episodes += NewEpisodeItem(entry.item, it.season, it.episode, it.name) }
         }

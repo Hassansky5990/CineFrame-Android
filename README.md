@@ -19,17 +19,22 @@ the player shell are all native.
 - **Title pages** - play, save or open the trailer. Switch between the story, cast credits and
   episodes instead of scrolling through one to reach the next. Cast names open their filmographies.
 - **Screening room** - in portrait, the title and server controls sit below the picture.
-  The picker opens on the **Best six** routes and keeps the rest under **More servers**.
-  Connection failures advance to the next server. If a page opens but can't report video
-  progress, you decide when to switch. Use **Change server → Check connections** to see
-  which pages respond from your device. Selecting the current server closes the picker;
-  **Reload** restarts playback. Some players support resume and picture-in-picture.
+  The picker lists the routes currently ranked fastest for that kind of title on your device
+  and keeps the rest under **More servers**. Connection failures advance to the next server. If a
+  page opens but can't report video progress, you decide when to switch. Use **Change server →
+  Check pages** to see which pages respond, or **Test real playback for this title** to measure
+  decoded playback in Server lab. Selecting the current server closes the picker; **Reload**
+  restarts playback. Some players support resume and picture-in-picture.
 - **Library** - sort saved titles by date added, title or year, or return to an episode from
   your viewing history. Tap **Edit list** to remove saved titles.
 - **Episode alerts** - when enabled in Android, notifications link to recently aired,
   unwatched episodes of series in your history.
-- **Local storage** - watchlist, ratings, history and preferences stay on the device.
-  Catalog requests reach TMDB and playback requests reach the selected provider.
+- **Server lab** - Settings → Server lab measures real decoded playback for films, series,
+  anime series and anime films on this device. A quick run checks the current top six; a full
+  run checks all 25. **Test real playback for this title** in the player runs the same check
+  for the exact film or episode you are watching.
+- **Local storage** - watchlist, ratings, history, server health, lab results and preferences
+  stay on the device. Catalog requests reach TMDB and playback requests reach the selected provider.
 
 Tap **Discover** or **Library** again to return to the top of the current list. Tap **Search**
 again to type a query. Switching tabs keeps your place, including when you use **Find a title** from Library.
@@ -47,6 +52,11 @@ gradle :app:assembleDebug
 ```
 
 The APK lands in `app/build/outputs/apk/debug/`.
+
+For the optimized build, run `gradle :app:assembleRelease`. It enables R8 code and resource
+shrinking and is signed with the debug key so it can update over a debug install. Replace the
+signing config with a real keystore before publishing. The APK lands in
+`app/build/outputs/apk/release/`.
 
 Run the unit tests and Android lint with `gradle :app:testDebugUnitTest :app:lintDebug`.
 
@@ -89,10 +99,14 @@ device, separately for films, series, animated films and animated series. Recent
 servers move down the list. Untested servers remain available in case a title has no fast
 option. A connection check only measures the page response, not playback speed.
 
-The **Best six** section starts with the routes that reached confirmed playback in the
-latest benchmark, then the two longest-running defaults: CineSrc, ShuttleTV, Vidora,
-VidZee, VixSrc and VidLink. The other 19 routes stay one tap away under **More servers**;
-the app still promotes any server that proves faster on your device.
+The default order starts with the routes that reached confirmed playback in the latest
+benchmark, then the two longest-running defaults: CineSrc, ShuttleTV, Vidora, VidZee, VixSrc
+and VidLink. The other 19 routes stay one tap away under **More servers**. Confirmed fast
+playback moves a server up for that kind of title; recent failures move it down, so the
+sheet can differ from the published benchmark.
+
+**Check pages** only measures whether a server responds. **Server lab**, also reachable from the
+player, measures decoded playback speed; its results are what the picker shows as startup times.
 
 See [the December playback benchmark](docs/playback-benchmarks.md) for tested titles and timings.
 

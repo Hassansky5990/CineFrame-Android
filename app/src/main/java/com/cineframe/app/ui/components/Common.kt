@@ -1,6 +1,7 @@
 package com.cineframe.app.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,8 +31,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.cineframe.app.ui.theme.Gold
+import com.cineframe.app.ui.theme.Hairline
 import com.cineframe.app.ui.theme.Red
 import com.cineframe.app.ui.theme.SurfaceHigh
 import com.cineframe.app.ui.theme.Accent
@@ -39,6 +40,7 @@ import com.cineframe.app.ui.theme.CardShape
 import com.cineframe.app.ui.theme.Panel
 import com.cineframe.app.ui.theme.TextMuted
 import com.cineframe.app.ui.theme.TextPrimary
+import kotlin.math.roundToInt
 
 @Composable
 fun PlaceholderBlock(modifier: Modifier = Modifier, corner: Int = 8) {
@@ -48,7 +50,8 @@ fun PlaceholderBlock(modifier: Modifier = Modifier, corner: Int = 8) {
 @Composable
 fun RatingPill(score: Double, modifier: Modifier = Modifier, color: Color = Gold) {
     if (!score.isFinite() || score <= 0) return
-    val value = String.format(java.util.Locale.US, "%.1f", score)
+    val tenths = (score.coerceIn(0.0, 10.0) * 10).roundToInt()
+    val value = "${tenths / 10}.${tenths % 10}"
     Row(
         modifier = modifier.clearAndSetSemantics { contentDescription = "TMDB rating: $value out of 10" },
         verticalAlignment = Alignment.CenterVertically,
@@ -63,7 +66,7 @@ fun RatingPill(score: Double, modifier: Modifier = Modifier, color: Color = Gold
         Text(
             text = value,
             color = color,
-            fontSize = 12.sp,
+            style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
         )
     }
@@ -109,7 +112,9 @@ fun EmptyState(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 16.dp)
-            .background(Panel, CardShape).padding(22.dp),
+            .background(Panel, CardShape)
+            .border(1.dp, Hairline, CardShape)
+            .padding(22.dp),
         horizontalAlignment = Alignment.Start,
     ) {
         icon?.invoke() ?: FrameMark(Modifier.size(38.dp), Accent)

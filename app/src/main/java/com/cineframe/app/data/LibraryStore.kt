@@ -1,11 +1,14 @@
 package com.cineframe.app.data
 
 import android.content.Context
+import androidx.compose.runtime.Immutable
+import java.util.concurrent.Executors
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
+@Immutable
 data class ProviderStat(
     val ok: Int = 0,
     val bad: Int = 0,
@@ -21,6 +24,19 @@ data class ProviderStat(
 class LibraryStore(context: Context) {
 
     private val prefs = context.getSharedPreferences("cineframe_library", Context.MODE_PRIVATE)
+
+    /**
+     * JSON serialization and disk writes run on one background thread. A burst
+     * of progress saves coalesces to the latest value per key, so playback
+     * never blocks a frame writing history to disk.
+     */
+    private val writer = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "cineframe-library").apply { isDaemon = true }
+    }
+    private val writeLock = Any()
+    private val pendingWrites = LinkedHashMap<String, () -> String>()
+    private var clearPending = false
+    private var drainScheduled = false
 
     private val _watchlist = MutableStateFlow(loadWatchlist())
     val watchlist: StateFlow<List<MediaItem>> = _watchlist
@@ -123,12 +139,12 @@ class LibraryStore(context: Context) {
         val next = (listOf(q) + current.filterNot { it.equals(q, true) }).take(8)
         if (next == current) return
         _recentSearches.value = next
-        prefs.edit().putString(KEY_SEARCHES, JSONArray(next).toString()).apply()
+        enqueueWrite(KEY_SEARCHES) { JSONArray(next).toString() }
     }
 
     fun clearSearches() {
         _recentSearches.value = emptyList()
-        prefs.edit().remove(KEY_SEARCHES).apply()
+        enqueueWrite(KEY_SEARCHES) { "[]" }
     }
 
     // ---- User ratings (thumbs) ----
@@ -156,18 +172,47 @@ class LibraryStore(context: Context) {
         saveStats()
     }
 
+    /**
+     * Writes a completed lab run in one pass. Fast and slow results count as
+     * confirmed playback with their measured start time; failures demote the
+     * provider. A single write keeps a run all-or-nothing on disk.
+     */
+    internal fun applyLabResults(kind: PlaybackKind, results: List<LabResult>) {
+        results.forEach { result ->
+            val key = "${kind.storageKey}:${result.provider}"
+            val current = stats[key] ?: ProviderStat()
+            stats[key] = if (result.outcome.confirmed) {
+                current.copy(
+                    ok = current.ok + 1,
+                    consecutiveBad = 0,
+                    lastLatencyMs = result.latencyMs.takeIf { it > 0 } ?: current.lastLatencyMs,
+                )
+            } else {
+                current.copy(bad = current.bad + 1, consecutiveBad = current.consecutiveBad + 1)
+            }
+        }
+        saveStats()
+    }
+
     fun clearProviderStats() {
         stats = mutableMapOf()
         saveStats()
     }
 
     fun clearAll() {
-        prefs.edit().clear().apply()
         _watchlist.value = emptyList()
         _history.value = emptyList()
         _recentSearches.value = emptyList()
         stats = mutableMapOf()
         ratings = mutableMapOf()
+        synchronized(writeLock) {
+            pendingWrites.clear()
+            clearPending = true
+            if (!drainScheduled) {
+                drainScheduled = true
+                writer.execute(::drainWrites)
+            }
+        }
     }
 
     // ---- Persistence ----
@@ -178,7 +223,7 @@ class LibraryStore(context: Context) {
     }.getOrDefault(emptyList())
 
     private fun saveWatchlist(items: List<MediaItem>) {
-        prefs.edit().putString(KEY_WATCHLIST, JSONArray(items.map { it.toJson() }).toString()).apply()
+        enqueueWrite(KEY_WATCHLIST) { JSONArray(items.map { it.toJson() }).toString() }
     }
 
     private fun loadHistory(): List<HistoryEntry> = runCatching {
@@ -187,7 +232,7 @@ class LibraryStore(context: Context) {
     }.getOrDefault(emptyList())
 
     private fun saveHistory(entries: List<HistoryEntry>) {
-        prefs.edit().putString(KEY_HISTORY, JSONArray(entries.map { it.toJson() }).toString()).apply()
+        enqueueWrite(KEY_HISTORY) { JSONArray(entries.map { it.toJson() }).toString() }
     }
 
     private fun loadSearches(): List<String> = runCatching {
@@ -218,21 +263,56 @@ class LibraryStore(context: Context) {
     }.getOrDefault(mutableMapOf())
 
     private fun saveRatings() {
-        val obj = JSONObject()
-        ratings.forEach { (key, value) -> obj.put(key, value) }
-        prefs.edit().putString(KEY_RATINGS, obj.toString()).apply()
+        val snapshot = ratings.toMap()
+        enqueueWrite(KEY_RATINGS) {
+            JSONObject().also { obj -> snapshot.forEach { (key, value) -> obj.put(key, value) } }.toString()
+        }
     }
 
     private fun saveStats() {
-        val obj = JSONObject()
-        stats.forEach { (key, s) ->
-            obj.put(key, JSONObject().apply {
-                put("ok", s.ok); put("bad", s.bad)
-                put("consecutiveBad", s.consecutiveBad)
-                put("lastLatencyMs", s.lastLatencyMs)
-            })
+        val snapshot = stats.toMap()
+        enqueueWrite(KEY_STATS) {
+            JSONObject().also { obj ->
+                snapshot.forEach { (key, s) ->
+                    obj.put(key, JSONObject().apply {
+                        put("ok", s.ok); put("bad", s.bad)
+                        put("consecutiveBad", s.consecutiveBad)
+                        put("lastLatencyMs", s.lastLatencyMs)
+                    })
+                }
+            }.toString()
         }
-        prefs.edit().putString(KEY_STATS, obj.toString()).apply()
+    }
+
+    /** Queue a JSON snapshot; the supplier runs on the writer thread. */
+    private fun enqueueWrite(key: String, value: () -> String) = synchronized(writeLock) {
+        pendingWrites[key] = value
+        if (!drainScheduled) {
+            drainScheduled = true
+            writer.execute(::drainWrites)
+        }
+    }
+
+    private fun drainWrites() {
+        while (true) {
+            val (batch, clear) = synchronized(writeLock) {
+                if (pendingWrites.isEmpty() && !clearPending) {
+                    drainScheduled = false
+                    return
+                }
+                val copy = LinkedHashMap(pendingWrites)
+                pendingWrites.clear()
+                val shouldClear = clearPending
+                clearPending = false
+                copy to shouldClear
+            }
+            val editor = prefs.edit()
+            if (clear) editor.clear()
+            batch.forEach { (key, value) ->
+                runCatching(value).getOrNull()?.let { editor.putString(key, it) }
+            }
+            editor.apply()
+        }
     }
 
     private companion object {
