@@ -104,7 +104,7 @@ fun SearchScreen(state: SearchState, posterUrl: (String?) -> String?, onQueryCha
             }
             LazyColumn(state = list, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp)) {
                 if (state.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Accent, trackColor = SurfaceHigh) }
-                items(state.results, key = { "${it.mediaType}-${it.id}" }) { item ->
+                items(state.results, key = { "${it.mediaType}-${it.id}" }, contentType = { it.mediaType }) { item ->
                     CatalogLine(item, posterUrl(item.posterPath)) { focus.clearFocus(); onOpenResult(item, state.query) }
                 }
                 if (state.error != null) item { ErrorState(state.error, if (state.page > 0) onLoadMore else onSubmit) }

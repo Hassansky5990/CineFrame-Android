@@ -87,7 +87,7 @@ fun LibraryScreen(state: LibraryState, posterUrl: (String?) -> String?, onOpenDe
                 contentPadding = if (sorted.isEmpty()) PaddingValues(0.dp) else PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 if (sorted.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { EmptyLibrary(false, onFindTitles) }
-                items(sorted, key = { "${it.mediaType}-${it.id}" }) { item -> Box {
+                items(sorted, key = { "${it.mediaType}-${it.id}" }, contentType = { it.mediaType }) { item -> Box {
                     MediaCard(item, posterUrl(item.posterPath)) { onOpenDetail(item) }
                     if (editing) IconButton(onClick = { onRemoveWatchlist(item) }, modifier = Modifier.align(Alignment.TopEnd)) {
                         Icon(Icons.Rounded.Close, "Remove ${item.title} from watchlist", Modifier.size(30.dp).background(Velvet, CircleShape).padding(5.dp), tint = Enamel)
@@ -97,7 +97,7 @@ fun LibraryScreen(state: LibraryState, posterUrl: (String?) -> String?, onOpenDe
         } else {
             LazyColumn(state = historyScroll, contentPadding = if (state.history.isEmpty()) PaddingValues(0.dp) else PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
                 if (state.history.isEmpty()) item { EmptyLibrary(true, onFindTitles) }
-                items(state.history, key = { "${it.item.mediaType}-${it.item.id}" }) { entry ->
+                items(state.history, key = { "${it.item.mediaType}-${it.item.id}" }, contentType = { "history" }) { entry ->
                     HistoryRow(entry, posterUrl(entry.item.posterPath), { onResume(entry) }, { onRemoveHistory(entry) })
                 }
             }

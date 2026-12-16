@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -40,6 +41,8 @@ import com.cineframe.app.data.HistoryEntry
 import com.cineframe.app.data.MediaItem
 import com.cineframe.app.ui.components.*
 import com.cineframe.app.ui.theme.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
@@ -91,12 +94,16 @@ fun HomeScreen(
             }
             state.shelves.forEach { shelf ->
                 item(key = "heading-${shelf.route}") {
-                    SectionHeader(shelf.title, action = {
-                        TextButton(onClick = { onSeeAll(shelf.route) }) {
-                            Text("View all")
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(17.dp))
+                    // For you comes from taste queries, not a browse route, so it has no View all.
+                    val seeAll: (@Composable () -> Unit)? = if (shelf.route != "foryou") {
+                        {
+                            TextButton(onClick = { onSeeAll(shelf.route) }) {
+                                Text("View all")
+                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(17.dp))
+                            }
                         }
-                    })
+                    } else null
+                    SectionHeader(shelf.title, action = seeAll)
                 }
                 item(key = "shelf-${shelf.route}") {
                     if (shelf.route == "trending") TrendingStrip(shelf.items, backdropUrl, posterUrl, onOpenDetail)
@@ -118,25 +125,43 @@ private fun FeatureTickets(media: List<MediaItem>, posterUrl: (String?) -> Strin
     onOpen: (MediaItem) -> Unit, onPlay: (MediaItem) -> Unit) {
     val pager = rememberPagerState { media.size }
     val scope = rememberCoroutineScope()
-    val page = pager.currentPage.coerceIn(media.indices)
+    // Rotate the featured ticket every 10 s. A manual swipe cancels the
+    // pending delay, so the next move is always a full 10 s after the reader
+    // settles. The animation launches outside the flow collector; otherwise
+    // its own scroll state would cancel it mid-flight.
+    LaunchedEffect(pager, media.size) {
+        if (media.size <= 1) return@LaunchedEffect
+        snapshotFlow { pager.isScrollInProgress }.collectLatest { scrolling ->
+            if (scrolling) return@collectLatest
+            delay(10_000)
+            scope.launch { pager.animateScrollToPage((pager.currentPage + 1) % media.size) }
+        }
+    }
     Column {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Featured", Modifier.weight(1f).semantics { heading() }, color = TextPrimary, style = MaterialTheme.typography.titleLarge)
-            if (media.size > 1) {
-                IconButton(onClick = { scope.launch { pager.animateScrollToPage((page + media.size - 1) % media.size) } }) {
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous feature", tint = Plum)
-                }
-                Text("${page + 1} of ${media.size}", color = TextMuted, style = MaterialTheme.typography.labelMedium)
-                IconButton(onClick = { scope.launch { pager.animateScrollToPage((page + 1) % media.size) } }) {
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Next feature", tint = Plum)
-                }
-            }
+            if (media.size > 1) FeatureNav(pager, media.size, scope)
         }
         HorizontalPager(state = pager, key = { "${media[it].mediaType}-${media[it].id}" },
             contentPadding = PaddingValues(horizontal = 16.dp), pageSpacing = 10.dp) { index ->
             val item = media[index]
             FeatureTicket(item, posterUrl(item.posterPath), backdropUrl(item.backdropPath), { onOpen(item) }, { onPlay(item) })
         }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FeatureNav(pager: PagerState, count: Int, scope: CoroutineScope) {
+    // Reading the page here keeps the pager and its tickets out of the
+    // recomposition that a page change would otherwise trigger.
+    val page = pager.currentPage
+    IconButton(onClick = { scope.launch { pager.animateScrollToPage((page + count - 1) % count) } }) {
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous feature", tint = Plum)
+    }
+    Text("${page + 1} of $count", color = TextMuted, style = MaterialTheme.typography.labelMedium)
+    IconButton(onClick = { scope.launch { pager.animateScrollToPage((page + 1) % count) } }) {
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Next feature", tint = Plum)
     }
 }
 
@@ -189,7 +214,7 @@ internal fun FeatureTicket(item: MediaItem, poster: String?, still: String?, onO
 @Composable
 private fun PosterStrip(media: List<MediaItem>, posterUrl: (String?) -> String?, onOpen: (MediaItem) -> Unit) {
     LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        items(media, key = { "${it.mediaType}-${it.id}" }) { item ->
+        items(media, key = { "${it.mediaType}-${it.id}" }, contentType = { it.mediaType }) { item ->
             MediaCard(item, posterUrl(item.posterPath), width = 128, onClick = { onOpen(item) })
         }
     }
@@ -198,7 +223,7 @@ private fun PosterStrip(media: List<MediaItem>, posterUrl: (String?) -> String?,
 @Composable
 private fun TrendingStrip(media: List<MediaItem>, stillUrl: (String?) -> String?, posterUrl: (String?) -> String?, onOpen: (MediaItem) -> Unit) {
     LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        itemsIndexed(media.take(12), key = { _, m -> "${m.mediaType}-${m.id}" }) { index, m ->
+        itemsIndexed(media.take(12), key = { _, m -> "${m.mediaType}-${m.id}" }, contentType = { _, m -> m.mediaType }) { index, m ->
             Column(Modifier.width(208.dp).clickable(role = Role.Button) { onOpen(m) }) {
                 FilmArt(stillUrl(m.backdropPath) ?: posterUrl(m.posterPath), Modifier.fillMaxWidth().aspectRatio(1.88f).clip(SoftShape))
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
@@ -215,21 +240,36 @@ private fun TrendingStrip(media: List<MediaItem>, stillUrl: (String?) -> String?
 
 @Composable
 private fun ResumeSlip(entry: HistoryEntry, artwork: String?, onPlay: () -> Unit) {
-    Row(Modifier.width(294.dp).clip(SoftShape).background(Panel).border(1.dp, Hairline, SoftShape)
-            .clickable(role = Role.Button, onClick = onPlay).padding(10.dp),
+    val meta = listOfNotNull(
+        if (entry.item.isTv) "S${entry.season} E${entry.episode}" else entry.item.year ?: "Film",
+        entry.episodeTitle?.takeIf(String::isNotBlank),
+    ).joinToString(" · ")
+    val remaining = entry.durationSeconds - entry.progressSeconds
+    val timeLabel = when {
+        entry.durationSeconds > entry.progressSeconds && entry.progressSeconds > 0 -> "${formatTime(remaining)} left"
+        entry.progressSeconds > 0 -> "${formatTime(entry.progressSeconds)} watched"
+        entry.item.isTv -> "New episode"
+        else -> "Ready to play"
+    }
+    Row(Modifier.width(300.dp).clip(SoftShape).background(Panel).border(1.dp, Hairline, SoftShape)
+            .clickable(role = Role.Button, onClickLabel = "Resume ${entry.item.title}", onClick = onPlay).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Box(contentAlignment = Alignment.Center) {
-            FilmArt(artwork, Modifier.size(80.dp, 54.dp).clip(SmallShape))
+            FilmArt(artwork, Modifier.size(94.dp, 60.dp).clip(SmallShape))
             Icon(Icons.Rounded.PlayArrow, null, Modifier.size(30.dp).background(Velvet.copy(alpha = .87f), CircleShape).padding(4.dp), tint = Enamel)
         }
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(entry.item.title, color = Ink, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val meta = listOfNotNull(if (entry.item.isTv) "S${entry.season} E${entry.episode}" else "Film", entry.episodeTitle?.takeIf(String::isNotBlank),
-                if (entry.durationSeconds > entry.progressSeconds && entry.progressSeconds > 0) "${formatTime(entry.durationSeconds - entry.progressSeconds)} left"
-                else if (entry.progressSeconds > 0) formatTime(entry.progressSeconds) else null)
-            Text(meta.joinToString(" · "), color = MutedInk, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (entry.progressFraction > 0f) LinearProgressIndicator(progress = { entry.progressFraction },
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(3.dp), color = Plum, trackColor = Blush)
+        Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(entry.item.title, color = Ink, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(meta, color = MutedInk, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (entry.progressFraction > 0f) {
+                    LinearProgressIndicator(progress = { entry.progressFraction },
+                        modifier = Modifier.weight(1f).height(3.dp).clip(PillShape), color = Plum, trackColor = Blush)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(timeLabel, color = Plum, style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }

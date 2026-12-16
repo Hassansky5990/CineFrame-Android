@@ -78,7 +78,7 @@ internal class LabRunner(
         this.target = target
         this.scope = scope
         val providers = if (scope == LabScope.Quick) {
-            ProviderLab.quickProviders(library, target.kind)
+            ProviderLab.quickProviders(library, target)
         } else {
             Providers.catalog
         }

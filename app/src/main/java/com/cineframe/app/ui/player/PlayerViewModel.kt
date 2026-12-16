@@ -22,12 +22,17 @@ data class PlayerState(
     val offerNext: Boolean = false, val diagnostics: List<ProbeResult> = emptyList(),
     val diagnosticsRunning: Boolean = false, val providerSheetOpen: Boolean = false,
     val ranking: List<String> = emptyList(), val speeds: Map<String, ProviderStat> = emptyMap(),
+    val audio: AudioTrack = AudioTrack.Original,
+    val subtitle: SubtitleTrack = SubtitleTrack.Auto,
+    val subServers: List<String> = emptyList(),
+    val dubServers: List<String> = emptyList(),
 )
 
 class PlayerViewModel(private val catalog: CatalogRepository, private val library: LibraryStore,
     private val settings: SettingsStore, private val mediaType: String, private val id: Int,
     startSeason: Int, startEpisode: Int, initiallyOnline: Boolean) : ViewModel() {
-    private val _state = MutableStateFlow(PlayerState(season = startSeason.coerceAtLeast(1), episode = startEpisode.coerceAtLeast(1)))
+    private val _state = MutableStateFlow(PlayerState(season = startSeason.coerceAtLeast(1),
+        episode = startEpisode.coerceAtLeast(1), audio = settings.audioTrack, subtitle = settings.subtitleTrack))
     val state: StateFlow<PlayerState> = _state
     private val round = PlaybackRound()
     private var online = initiallyOnline
@@ -58,7 +63,9 @@ class PlayerViewModel(private val catalog: CatalogRepository, private val librar
                 duration = same?.durationSeconds ?: 0
                 _state.update { it.copy(booting = false, item = detail.item, title = detail.item.title, seasons = detail.seasons) }
                 library.recordHistory(detail.item, s.season, s.episode, position, duration, same?.episodeTitle)
-                startServer(order().first(), fresh = true)
+                val first = order().firstOrNull()
+                if (first != null) startServer(first, fresh = true)
+                else _state.update { it.copy(booting = false, error = "No server can play this audio track.") }
                 if (same?.episodeTitle == null) fetchEpisodeName(s.season, s.episode)
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 if (!online) waitForConnection() else _state.update { it.copy(booting = false, error = e.message ?: "Couldn’t load the title.") }
@@ -75,10 +82,11 @@ class PlayerViewModel(private val catalog: CatalogRepository, private val librar
         }
     }
 
-    private fun order(): List<String> {
+    private fun order(audio: AudioTrack = state.value.audio): List<String> {
         val item = state.value.item ?: return Providers.defaultOrder
         val kind = PlaybackKind.forItem(item)
-        return Providers.ordered { id -> library.stat(id, kind) }.map { it.id }
+        return Providers.ordered({ id -> library.stat(id, kind, audio) }, audio)
+            .filter { it.appliesTo(item) }.map { it.id }
     }
 
     private fun startServer(server: String, fresh: Boolean = false) {
@@ -92,7 +100,7 @@ class PlayerViewModel(private val catalog: CatalogRepository, private val librar
         attemptStarted = SystemClock.elapsedRealtime()
         val attempt = round.start(server, fresh)
         _state.update { it.copy(attempt = attempt, provider = server, providerLabel = provider.label,
-            url = Providers.build(server, item, s.season, s.episode, position), webLoading = true,
+            url = Providers.build(server, item, s.season, s.episode, position, s.audio, s.subtitle), webLoading = true,
             offerNext = false, allFailed = false, error = null, waitingForNetwork = false) }
         watchdog?.cancel()
         watchdog = viewModelScope.launch { delay(18_000); fail(attempt, "didn’t respond") }
@@ -117,10 +125,12 @@ class PlayerViewModel(private val catalog: CatalogRepository, private val librar
         if (!round.fail(attempt)) return
         watchdog?.cancel()
         val s = state.value
-        if (recordFailure) s.item?.let { library.noteProvider(s.provider, PlaybackKind.forItem(it), ok = false) }
+        if (recordFailure) s.item?.let { library.noteProvider(s.provider, PlaybackKind.forItem(it), s.audio, ok = false) }
         val next = round.next(order())
         if (next == null) _state.update { it.copy(webLoading = false, allFailed = true, offerNext = false,
-            error = "None of the servers could open this title. Try again later or choose a server.") }
+            error = if (s.audio == AudioTrack.EnglishDub)
+                "No server could play the English dub for this title. Choose Original audio to use the other servers."
+            else "None of the servers could open this title. Try again later or choose a server.") }
         else {
             showMessage("${s.providerLabel} $reason. Trying ${Providers.byId(next).label}…")
             startServer(next)
@@ -134,11 +144,87 @@ class PlayerViewModel(private val catalog: CatalogRepository, private val librar
         if (!round.isActive(server)) startServer(server, fresh = true)
     }
 
+    /**
+     * A track change rebuilds the current server when it accepts an audio
+     * parameter. Otherwise playback moves to the first server that can honour
+     * the request instead of pretending the switch happened in place.
+     */
+    fun selectAudio(track: AudioTrack) {
+        val s = state.value
+        if (s.audio == track) return
+        settings.audioTrack = track
+        _state.update { it.copy(audio = track) }
+        val item = s.item ?: return
+        if (!track.isDistinctFor(item)) {
+            showMessage("${item.title} is already in English. Other titles will use the dub.")
+            return
+        }
+        val current = Providers.catalog.firstOrNull { it.id == s.provider }
+        if (current?.supportsAudio == true) {
+            startServer(s.provider, fresh = true)
+            showMessage(if (track == AudioTrack.EnglishDub) "Playing the English dub." else "Playing the original audio.")
+            return
+        }
+        // Switching back to the original on a single-track server changes nothing in the URL.
+        if (track == AudioTrack.Original) return
+        val target = Providers.ordered({ id -> library.stat(id, PlaybackKind.forItem(item), track) }, track)
+            .firstOrNull { it.supportsAudio && it.appliesTo(item) }
+        if (target == null) {
+            settings.audioTrack = AudioTrack.Original
+            _state.update { it.copy(audio = AudioTrack.Original) }
+            showMessage("No server here can switch to a dub. Keeping the original audio.")
+            return
+        }
+        startServer(target.id, fresh = true)
+        showMessage("${current?.label ?: "This server"} keeps one track. Opened ${target.label} for the dub.")
+    }
+
+    /**
+     * Subtitle language is only a hint that two embeds understand. Changing it
+     * reloads the current server when that server accepts it, and otherwise
+     * leaves playback alone because most players expose their own CC menu.
+     */
+    fun selectSubtitle(track: SubtitleTrack) {
+        val s = state.value
+        if (s.subtitle == track) return
+        settings.subtitleTrack = track
+        _state.update { it.copy(subtitle = track) }
+        val current = Providers.catalog.firstOrNull { it.id == s.provider }
+        when {
+            current?.supportsSubtitles == true -> {
+                startServer(s.provider, fresh = true)
+                showMessage(if (track == SubtitleTrack.Auto) "Subtitle hint cleared." else "Subtitle hint: ${track.label}.")
+            }
+            track != SubtitleTrack.Auto -> showMessage(
+                "${current?.label ?: "This server"} handles subtitles in its own player. The hint applies on " +
+                    Providers.subtitleProviders.joinToString { it.label } + "."
+            )
+        }
+    }
+
+    /**
+     * Start one named server with an explicit track. The dub column only lists
+     * servers that accept an audio parameter, so this never asks a server to do
+     * something it can't.
+     */
+    fun playServer(server: String, audio: AudioTrack) {
+        val provider = Providers.catalog.firstOrNull { it.id == server } ?: return
+        if (audio != AudioTrack.Original && !provider.supportsAudio) return
+        state.value.item?.let { if (!provider.appliesTo(it)) return }
+        settings.audioTrack = audio
+        _state.update { it.copy(audio = audio) }
+        closeProviderSheet()
+        startServer(server, fresh = true)
+    }
+
     fun retry() {
         closeProviderSheet()
         if (!online) { waitForConnection(); return }
         val s = state.value
-        if (s.item == null) bootstrap() else startServer(if (s.allFailed || s.provider.isBlank()) order().first() else s.provider, fresh = true)
+        if (s.item == null) { bootstrap(); return }
+        val target = if (s.allFailed || s.provider.isBlank()) order().firstOrNull() else s.provider
+        if (target != null) startServer(target, fresh = true)
+        else _state.update { it.copy(error = "No server can play this audio track.") }
     }
 
     fun setOnline(value: Boolean) {
@@ -178,7 +264,7 @@ class PlayerViewModel(private val catalog: CatalogRepository, private val librar
         if (startupMs <= 0) return
         confirmed = true
         onHeartbeat(attempt)
-        library.noteProvider(s.provider, PlaybackKind.forItem(item), ok = true, latencyMs = startupMs)
+        library.noteProvider(s.provider, PlaybackKind.forItem(item), s.audio, ok = true, latencyMs = startupMs)
     }
 
     /**
@@ -190,7 +276,7 @@ class PlayerViewModel(private val catalog: CatalogRepository, private val librar
         saveProgressNow()
         val s = state.value
         val item = s.item ?: return
-        _state.update { it.copy(url = Providers.build(s.provider, item, s.season, s.episode, position)) }
+        _state.update { it.copy(url = Providers.build(s.provider, item, s.season, s.episode, position, s.audio, s.subtitle)) }
     }
 
     fun saveProgressNow() {
@@ -235,8 +321,15 @@ class PlayerViewModel(private val catalog: CatalogRepository, private val librar
     fun openProviderSheet() {
         val ordered = order()
         val kind = state.value.item?.let { PlaybackKind.forItem(it) }
-        val speeds = if (kind == null) emptyMap() else Providers.catalog.associate { it.id to library.stat(it.id, kind) }
-        _state.update { it.copy(providerSheetOpen = true, ranking = ordered, speeds = speeds) }
+        val audio = state.value.audio
+        val speeds = if (kind == null) emptyMap() else Providers.catalog.associate { it.id to library.stat(it.id, kind, audio) }
+        _state.update { it.copy(
+            providerSheetOpen = true,
+            ranking = ordered,
+            speeds = speeds,
+            subServers = order(AudioTrack.Original),
+            dubServers = order(AudioTrack.EnglishDub),
+        ) }
     }
 
     fun closeProviderSheet() = _state.update { it.copy(providerSheetOpen = false) }
@@ -249,7 +342,7 @@ class PlayerViewModel(private val catalog: CatalogRepository, private val librar
         checking = viewModelScope.launch {
             val limit = Semaphore(3)
             coroutineScope { Providers.catalog.forEach { server -> launch {
-                val check = limit.withPermit { Providers.probe(server, item, s.season, s.episode) }
+                val check = limit.withPermit { Providers.probe(server, item, s.season, s.episode, s.audio) }
                 _state.update { it.copy(diagnostics = it.diagnostics + check) }
             } } }
             _state.update { it.copy(diagnosticsRunning = false) }

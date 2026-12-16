@@ -39,12 +39,12 @@ class ProviderLabTest {
     }
 
     @Test
-    fun `the plan covers all providers with built playback urls`() {
+    fun `the plan covers every applicable provider with built playback urls`() {
         for (category in LabCategory.entries) {
+            val expected = Providers.catalog.filter { it.appliesTo(category.item) }
             val plan = ProviderLab.plan(category)
-            assertEquals(25, plan.size)
-            assertEquals(25, plan.map { it.provider.id }.distinct().size)
-            assertEquals(Providers.defaultOrder, plan.map { it.provider.id })
+            assertEquals(expected.size, plan.size)
+            assertEquals(expected.map { it.id }, plan.map { it.provider.id })
             plan.forEach { probe ->
                 assertTrue(probe.url.startsWith("https://"))
                 assertFalse(probe.url.contains("startAt="))
@@ -148,7 +148,10 @@ class ProviderLabTest {
         assertEquals(PlaybackKind.AnimatedMovie, animeFilm.kind)
         assertEquals(1, animeFilm.season)
         assertEquals(1, animeFilm.episode)
-        assertEquals("title:movie:129", animeFilm.key)
+        assertEquals("title:movie:129:original", animeFilm.key)
+        assertEquals("title:movie:129:dub",
+            LabTarget.title(MediaItem(id = 129, mediaType = "movie", title = "Spirited Away"), 1, 1,
+                AudioTrack.EnglishDub).key)
         assertNull(animeFilm.category)
         assertEquals(LabScope.Quick, LabReport(LabCategory.Film, 0, emptyList(), LabScope.Quick).scope)
         assertEquals(LabScope.Full, LabScope.byKey("not-a-scope"))

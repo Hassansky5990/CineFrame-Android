@@ -73,6 +73,7 @@ internal data class LabTarget(
     val episode: Int,
     val kind: PlaybackKind,
     val category: LabCategory? = null,
+    val audio: AudioTrack = AudioTrack.Original,
 ) {
     companion object {
         fun of(category: LabCategory): LabTarget = LabTarget(
@@ -85,13 +86,14 @@ internal data class LabTarget(
             category = category,
         )
 
-        fun title(item: MediaItem, season: Int, episode: Int): LabTarget = LabTarget(
-            key = "title:${item.mediaType}:${item.id}",
+        fun title(item: MediaItem, season: Int, episode: Int, audio: AudioTrack = AudioTrack.Original): LabTarget = LabTarget(
+            key = "title:${item.mediaType}:${item.id}:${audio.key}",
             label = item.title,
             item = item,
             season = season.coerceAtLeast(1),
             episode = episode.coerceAtLeast(1),
             kind = PlaybackKind.forItem(item),
+            audio = audio,
         )
     }
 }
@@ -167,14 +169,16 @@ internal object ProviderLab {
         else -> LabOutcome.NoPlayback
     }
 
-    /** The quick run measures the six servers currently ranked first for this kind. */
-    fun quickProviders(library: LibraryStore, kind: PlaybackKind): List<StreamProvider> =
-        Providers.ordered { id -> library.stat(id, kind) }.take(QUICK_COUNT)
+    /** The quick run measures the six servers currently ranked first for this target. */
+    fun quickProviders(library: LibraryStore, target: LabTarget): List<StreamProvider> =
+        Providers.ordered({ id -> library.stat(id, target.kind) })
+            .filter { it.appliesTo(target.item) }
+            .take(QUICK_COUNT)
 
     /** Build every route for one target, in the given order. */
     fun plan(target: LabTarget, providers: List<StreamProvider> = Providers.catalog): List<LabProbe> =
-        providers.map { provider ->
-            LabProbe(provider, Providers.build(provider.id, target.item, target.season, target.episode, 0))
+        providers.filter { it.appliesTo(target.item) }.map { provider ->
+            LabProbe(provider, Providers.build(provider.id, target.item, target.season, target.episode, 0, target.audio))
         }
 
     /** Every catalog route is tested for a category, in the player's fallback order. */
@@ -185,12 +189,12 @@ internal object ProviderLab {
      * confirmed playback with its measured start time; anything else demotes
      * the provider in the player's fallback order.
      */
-    fun apply(target: LabTarget, results: List<LabResult>, library: LibraryStore) {
-        library.applyLabResults(target.kind, results)
+    fun apply(target: LabTarget, results: List<LabResult>, library: LibraryStore, audio: AudioTrack = AudioTrack.Original) {
+        library.applyLabResults(target.kind, audio, results)
     }
 
-    fun apply(report: LabReport, library: LibraryStore) {
-        library.applyLabResults(report.category.kind, report.results)
+    fun apply(report: LabReport, library: LibraryStore, audio: AudioTrack = AudioTrack.Original) {
+        library.applyLabResults(report.category.kind, audio, report.results)
     }
 
     fun formatLatency(latencyMs: Long): String {

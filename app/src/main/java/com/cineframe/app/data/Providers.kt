@@ -24,17 +24,81 @@ internal enum class PlaybackKind(val storageKey: String) {
 }
 
 /**
+ * Audio track requested from a server. Embeds that accept an audio parameter
+ * get it in the URL; the rest play whatever track they default to, so the
+ * preference is a request rather than a guarantee.
+ */
+enum class AudioTrack(val key: String, val label: String, val shortLabel: String) {
+    Original("original", "Original audio", "Original"),
+    EnglishDub("dub", "English dub", "Dub");
+
+    /**
+     * True when the dub is actually a different recording. English-language
+     * titles have nothing to switch to, so the player stays quiet about dubs.
+     */
+    fun isDistinctFor(item: MediaItem): Boolean =
+        this == EnglishDub && item.originalLanguage != "en"
+
+    companion object {
+        fun fromKey(key: String?): AudioTrack = entries.firstOrNull { it.key == key } ?: Original
+    }
+}
+
+/**
+ * Subtitle language hint. [Auto] sends nothing and lets the embed player
+ * decide, which is why it is the default: no parameter is better than a wrong
+ * one on a server whose behaviour was never measured.
+ */
+enum class SubtitleTrack(val key: String, val label: String, val code: String) {
+    Auto("auto", "Player default", ""),
+    English("en", "English", "en"),
+    Arabic("ar", "Arabic", "ar"),
+    Spanish("es", "Spanish", "es"),
+    French("fr", "French", "fr"),
+    Hindi("hi", "Hindi", "hi"),
+    Indonesian("id", "Indonesian", "id"),
+    Portuguese("pt", "Portuguese", "pt"),
+    Vietnamese("vi", "Vietnamese", "vi");
+
+    companion object {
+        fun fromKey(key: String?): SubtitleTrack = entries.firstOrNull { it.key == key } ?: Auto
+    }
+}
+
+/**
  * The stream ladder. Every provider takes a TMDB id, so no scraping or
  * resolving happens on the device - the embed service owns playback. The
  * ladder exists because these domains come and go; when one stops answering
  * the player moves to the next.
+ *
+ * [audioBuild] and [subtitleBuild] are present only where the embed
+ * understands that parameter; [supportsAudio] and [supportsSubtitles] derive
+ * from them so capability can never drift from the URL that is actually built.
  */
 data class StreamProvider(
     val id: String,
     val label: String,
     val supportsResume: Boolean = false,
+    val appliesTo: (MediaItem) -> Boolean = { true },
+    val audioBuild: ((item: MediaItem, season: Int, episode: Int, resume: Int, audio: AudioTrack) -> String)? = null,
+    val subtitleBuild: ((item: MediaItem, season: Int, episode: Int, resume: Int, subtitle: SubtitleTrack) -> String)? = null,
     val build: (item: MediaItem, season: Int, episode: Int, resumeSeconds: Int) -> String,
-)
+) {
+    val supportsAudio: Boolean get() = audioBuild != null
+    val supportsSubtitles: Boolean get() = subtitleBuild != null
+
+    /**
+     * Route for one title. A non-default audio request wins over a subtitle
+     * hint when an embed somehow accepts both; otherwise the request that the
+     * provider supports is applied and everything else falls back to [build].
+     */
+    fun url(item: MediaItem, season: Int, episode: Int, resumeSeconds: Int,
+        audio: AudioTrack, subtitle: SubtitleTrack): String {
+        if (audio != AudioTrack.Original) audioBuild?.let { return it(item, season, episode, resumeSeconds, audio) }
+        if (subtitle != SubtitleTrack.Auto) subtitleBuild?.let { return it(item, season, episode, resumeSeconds, subtitle) }
+        return build(item, season, episode, resumeSeconds)
+    }
+}
 
 object Providers {
 
@@ -82,7 +146,9 @@ object Providers {
                 if (resume > 15) append("startAt", "$resume")
             }
         },
-        StreamProvider("vidsrcto", "VidSrc.to") { item, s, e, _ ->
+        StreamProvider("vidsrcto", "VidSrc.to", subtitleBuild = { item, s, e, _, subtitle ->
+            buildUrl("https://vidsrc.to/embed/${mediaPath(item, s, e)}") { append("ds_lang", subtitle.code) }
+        }) { item, s, e, _ ->
             "https://vidsrc.to/embed/${mediaPath(item, s, e)}"
         },
         StreamProvider("vidsrcsu", "VidSrc.su") { item, s, e, _ ->
@@ -108,9 +174,15 @@ object Providers {
         StreamProvider("nontongo", "Nontongo") { item, s, e, _ ->
             "https://www.nontongo.win/embed/${mediaPath(item, s, e)}"
         },
-        StreamProvider("aniflow", "AniFlow") { item, s, e, _ ->
-            val audio = if (16 in item.genreIds) "audio=%22japanese%22" else "audio=%22english%22"
-            "https://api.aniflow.cc/embed/${mediaPath(item, s, e)}/$audio"
+        StreamProvider(
+            id = "aniflow",
+            label = "AniFlow",
+            audioBuild = { item, s, e, _, audio ->
+                val track = if (audio == AudioTrack.EnglishDub) "english" else originalAudio(item)
+                "https://api.aniflow.cc/embed/${mediaPath(item, s, e)}/audio=%22$track%22"
+            },
+        ) { item, s, e, _ ->
+            "https://api.aniflow.cc/embed/${mediaPath(item, s, e)}/audio=%22${originalAudio(item)}%22"
         },
         StreamProvider("vidlux", "VidLux") { item, s, e, _ ->
             "https://vidlux.xyz/embed/${mediaPath(item, s, e)}?autoplay=true"
@@ -133,7 +205,12 @@ object Providers {
         StreamProvider("videasy-ws", "Videasy") { item, s, e, _ ->
             "https://player.videasy.ws/embed/${mediaPath(item, s, e)}"
         },
-        StreamProvider("vidsrcsh", "VidSrc.sh") { item, s, e, _ ->
+        StreamProvider("vidsrcsh", "VidSrc.sh", subtitleBuild = { item, s, e, _, subtitle ->
+            buildUrl("https://vidsrc.sh/embed/${mediaPath(item, s, e)}") {
+                append("autoplay", "1")
+                append("ds_lang", subtitle.code)
+            }
+        }) { item, s, e, _ ->
             "https://vidsrc.sh/embed/${mediaPath(item, s, e)}?autoplay=1"
         },
         StreamProvider("stellar", "Stellar") { item, s, e, _ ->
@@ -148,6 +225,35 @@ object Providers {
         },
         StreamProvider("flixer", "Flixer") { item, s, e, _ ->
             "https://flixer.gd/watch/${mediaPath(item, s, e)}"
+        },
+        // Track-capable embeds found by searching live documentation. Both are
+        // TMDB-keyed and take an explicit sub/dub parameter, so they are the
+        // only real fallbacks when a dub is requested.
+        StreamProvider(
+            id = "1337embed",
+            label = "1337Embed",
+            supportsResume = true,
+            audioBuild = { item, s, e, resume, audio ->
+                buildUrl(seriesOrMovie(item, s, e, "https://1337embed.wtf")) {
+                    append("audio", if (audio == AudioTrack.EnglishDub) "dub" else "sub")
+                    if (resume > 15) append("t", "$resume")
+                }
+            },
+        ) { item, s, e, resume ->
+            buildUrl(seriesOrMovie(item, s, e, "https://1337embed.wtf")) {
+                if (resume > 15) append("t", "$resume")
+            }
+        },
+        StreamProvider(
+            id = "anikino",
+            label = "AniKino",
+            // The anime catalogue is TMDB's TV namespace, so films are excluded.
+            appliesTo = { it.isTv },
+            audioBuild = { item, s, e, _, audio ->
+                "https://anikino.net/embed/anime/${item.id}/$e?season=$s&audio=${if (audio == AudioTrack.EnglishDub) "dub" else "sub"}"
+            },
+        ) { item, s, e, _ ->
+            "https://anikino.net/embed/anime/${item.id}/$e?season=$s"
         },
     )
 
@@ -166,9 +272,18 @@ object Providers {
 
     fun more(): List<StreamProvider> = catalog.filterNot { it.id in bestSix }
 
-    fun ordered(stats: (String) -> ProviderStat): List<StreamProvider> {
+    /** Embeds that accept an audio-track parameter; only these can honour a dub request. */
+    val audioProviders: List<StreamProvider> get() = catalog.filter { it.supportsAudio }
+
+    /** Embeds that accept a subtitle language hint. */
+    val subtitleProviders: List<StreamProvider> get() = catalog.filter { it.supportsSubtitles }
+
+    fun ordered(stats: (String) -> ProviderStat, audio: AudioTrack = AudioTrack.Original): List<StreamProvider> {
+        // Strict track mode: a dub request may only use servers that can change
+        // the audio track. Offering the others would silently play the wrong one.
+        val pool = if (audio != AudioTrack.Original) catalog.filter { it.supportsAudio } else catalog
         val samples = catalog.associate { it.id to stats(it.id) }
-        return catalog.sortedWith(
+        return pool.sortedWith(
             compareBy<StreamProvider> { samples.getValue(it.id).consecutiveBad }
                 .thenBy { speedRank(samples.getValue(it.id)) }
                 .thenBy {
@@ -184,12 +299,14 @@ object Providers {
         else -> 2
     }
 
-    fun build(providerId: String, item: MediaItem, season: Int, episode: Int, resumeSeconds: Int): String =
-        byId(providerId).build(item, season.coerceAtLeast(1), episode.coerceAtLeast(1), resumeSeconds)
+    fun build(providerId: String, item: MediaItem, season: Int, episode: Int, resumeSeconds: Int,
+        audio: AudioTrack = AudioTrack.Original, subtitle: SubtitleTrack = SubtitleTrack.Auto): String =
+        byId(providerId).url(item, season.coerceAtLeast(1), episode.coerceAtLeast(1), resumeSeconds, audio, subtitle)
 
-    suspend fun probe(provider: StreamProvider, item: MediaItem, season: Int, episode: Int): ProbeResult =
+    suspend fun probe(provider: StreamProvider, item: MediaItem, season: Int, episode: Int,
+        audio: AudioTrack = AudioTrack.Original): ProbeResult =
         withContext(Dispatchers.IO) {
-            val url = provider.build(item, season, episode, 0)
+            val url = provider.url(item, season, episode, 0, audio, SubtitleTrack.Auto)
             val started = System.nanoTime()
             fun elapsed() = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
             var conn: HttpURLConnection? = null
@@ -209,11 +326,24 @@ object Providers {
             }
         }
 
+    /**
+     * AniFlow accepts `japanese` or `english` only. Anime without a TMDB
+     * language still defaults to Japanese, which is what its original track is.
+     */
+    private fun originalAudio(item: MediaItem): String = when {
+        item.originalLanguage == "ja" -> "japanese"
+        item.originalLanguage == null && 16 in item.genreIds -> "japanese"
+        else -> "english"
+    }
+
     private fun mediaPath(item: MediaItem, season: Int, episode: Int): String =
         if (item.isTv) "tv/${item.id}/$season/$episode" else "movie/${item.id}"
 
     private fun mediaSlug(item: MediaItem, season: Int, episode: Int): String =
         if (item.isTv) "${item.id}-$season-$episode" else "${item.id}"
+
+    private fun seriesOrMovie(item: MediaItem, season: Int, episode: Int, base: String): String =
+        if (item.isTv) "$base/embed/series/${item.id}/$season/$episode" else "$base/embed/movie/${item.id}"
 
     private inline fun buildUrl(base: String, block: StringBuilder.() -> Unit): String {
         val params = StringBuilder()

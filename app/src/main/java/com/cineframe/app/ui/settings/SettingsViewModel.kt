@@ -2,9 +2,11 @@ package com.cineframe.app.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.cineframe.app.data.Backup
 import com.cineframe.app.data.LabStore
 import com.cineframe.app.data.LibraryStore
 import com.cineframe.app.data.SettingsStore
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -20,6 +22,7 @@ data class SettingsState(
     val historyCount: Int = 0,
     val advancedOpen: Boolean = false,
     val savedFlash: Boolean = false,
+    val backupMessage: String? = null,
 )
 
 class SettingsViewModel(
@@ -87,5 +90,29 @@ class SettingsViewModel(
         library.clearAll()
         lab.clear()
         _state.update { it.copy(watchlistCount = 0, historyCount = 0) }
+    }
+
+    // ---- Backup ----
+
+    fun exportBackup(): String = Backup.encode(library, settings, lab)
+
+    fun restoreBackup(text: String) {
+        val restored = Backup.decode(text, library, settings, lab)
+        showBackupMessage(if (restored) "Library restored." else "That file isn’t a CineFrame backup.")
+    }
+
+    fun backupSaved() = showBackupMessage("Backup saved.")
+
+    fun backupFailed() = showBackupMessage("Couldn’t read or write that file.")
+
+    private var backupMessageJob: Job? = null
+
+    private fun showBackupMessage(text: String) {
+        _state.update { it.copy(backupMessage = text) }
+        backupMessageJob?.cancel()
+        backupMessageJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(4_000)
+            _state.update { it.copy(backupMessage = null) }
+        }
     }
 }

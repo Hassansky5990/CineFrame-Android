@@ -17,6 +17,23 @@ data class ProviderStat(
 )
 
 /**
+ * Provider stats are scoped per audio track: a dub failing on a server must
+ * not demote that server for the original track.
+ */
+internal fun statsKey(kind: PlaybackKind, audio: AudioTrack, provider: String): String =
+    "${kind.storageKey}:${audio.key}:$provider"
+
+/**
+ * 1.x stored stats as `${kind}:${provider}`. Those numbers all describe the
+ * original track, so legacy keys migrate there instead of being dropped.
+ */
+internal fun migrateStatsKey(key: String): String {
+    val parts = key.split(':')
+    val legacy = parts.size == 2 && PlaybackKind.entries.any { it.storageKey == parts[0] }
+    return if (legacy) "${parts[0]}:${AudioTrack.Original.key}:${parts[1]}" else key
+}
+
+/**
  * On-device library: watchlist, continue-watching history, recent searches and
  * per-provider health. Stored as JSON in SharedPreferences so it survives
  * restarts without pulling in a database dependency.
@@ -47,7 +64,12 @@ class LibraryStore(context: Context) {
     private val _recentSearches = MutableStateFlow(loadSearches())
     val recentSearches: StateFlow<List<String>> = _recentSearches
 
+    /** True when legacy keys were rewritten during load, so the map is saved once. */
+    private var statsMigrated = false
+
     private var stats: MutableMap<String, ProviderStat> = loadStats()
+
+    init { if (statsMigrated) saveStats() }
 
     private var ratings: MutableMap<String, Int> = loadRatings()
 
@@ -159,12 +181,13 @@ class LibraryStore(context: Context) {
 
     // ---- Provider health ----
 
-    internal fun stat(provider: String, kind: PlaybackKind): ProviderStat =
-        stats["${kind.storageKey}:$provider"] ?: ProviderStat()
+    internal fun stat(provider: String, kind: PlaybackKind, audio: AudioTrack = AudioTrack.Original): ProviderStat =
+        stats[statsKey(kind, audio, provider)] ?: ProviderStat()
 
-    internal fun noteProvider(provider: String, kind: PlaybackKind, ok: Boolean, latencyMs: Long = 0) {
-        val s = stat(provider, kind)
-        stats["${kind.storageKey}:$provider"] = if (ok) {
+    internal fun noteProvider(provider: String, kind: PlaybackKind, audio: AudioTrack, ok: Boolean, latencyMs: Long = 0) {
+        val key = statsKey(kind, audio, provider)
+        val s = stats[key] ?: ProviderStat()
+        stats[key] = if (ok) {
             s.copy(ok = s.ok + 1, consecutiveBad = 0, lastLatencyMs = latencyMs.takeIf { it > 0 } ?: s.lastLatencyMs)
         } else {
             s.copy(bad = s.bad + 1, consecutiveBad = s.consecutiveBad + 1)
@@ -177,9 +200,9 @@ class LibraryStore(context: Context) {
      * confirmed playback with their measured start time; failures demote the
      * provider. A single write keeps a run all-or-nothing on disk.
      */
-    internal fun applyLabResults(kind: PlaybackKind, results: List<LabResult>) {
+    internal fun applyLabResults(kind: PlaybackKind, audio: AudioTrack, results: List<LabResult>) {
         results.forEach { result ->
-            val key = "${kind.storageKey}:${result.provider}"
+            val key = statsKey(kind, audio, result.provider)
             val current = stats[key] ?: ProviderStat()
             stats[key] = if (result.outcome.confirmed) {
                 current.copy(
@@ -245,7 +268,9 @@ class LibraryStore(context: Context) {
         val map = mutableMapOf<String, ProviderStat>()
         obj.keys().forEach { key ->
             val o = obj.optJSONObject(key) ?: return@forEach
-            map[key] = ProviderStat(
+            val normalized = migrateStatsKey(key)
+            if (normalized != key) statsMigrated = true
+            map[normalized] = ProviderStat(
                 ok = o.optInt("ok"),
                 bad = o.optInt("bad"),
                 consecutiveBad = o.optInt("consecutiveBad"),
@@ -315,11 +340,40 @@ class LibraryStore(context: Context) {
         }
     }
 
+    // ---- Backup ----
+
+    /**
+     * Raw persisted entries, so a restore reads back exactly what the app
+     * wrote. Secrets live in SettingsStore and are never included.
+     */
+    internal fun backupJson(): JSONObject = JSONObject().also { root ->
+        BACKUP_KEYS.forEach { key -> prefs.getString(key, null)?.let { root.put(key, it) } }
+    }
+
+    /**
+     * Restores on the writer thread: pending saves are dropped first, so an
+     * older in-flight snapshot can never overwrite the restored library.
+     */
+    internal fun restoreBackup(root: JSONObject) {
+        writer.execute {
+            synchronized(writeLock) { pendingWrites.clear() }
+            prefs.edit().apply {
+                BACKUP_KEYS.forEach { key -> if (root.has(key)) putString(key, root.optString(key)) }
+            }.apply()
+            _watchlist.value = loadWatchlist()
+            _history.value = loadHistory()
+            _recentSearches.value = loadSearches()
+            stats = loadStats()
+            ratings = loadRatings()
+        }
+    }
+
     private companion object {
         const val KEY_WATCHLIST = "watchlist"
         const val KEY_HISTORY = "history"
         const val KEY_SEARCHES = "searches"
         const val KEY_STATS = "provider_stats"
         const val KEY_RATINGS = "user_ratings"
+        val BACKUP_KEYS = listOf(KEY_WATCHLIST, KEY_HISTORY, KEY_SEARCHES, KEY_STATS, KEY_RATINGS)
     }
 }

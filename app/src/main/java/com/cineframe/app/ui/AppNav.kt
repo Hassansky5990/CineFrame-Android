@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -93,6 +95,7 @@ fun CineFrameRoot() {
     val backStackEntry by nav.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route
     val selectedTab = MainTab.entries.firstOrNull { it.route == route }
+    val tabRoutes = remember { MainTab.entries.mapTo(mutableSetOf<String?>()) { it.route } }
     val hideForKeyboard = selectedTab == MainTab.Search && WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val inPlayer = route?.startsWith("player/") == true
     SystemBarTone(inPlayer)
@@ -148,15 +151,28 @@ fun CineFrameRoot() {
             startDestination = if (container.settings.isConfigured || container.settings.onboardingDone) "home" else "onboarding",
             modifier = Modifier.then(if (inPlayer) Modifier else Modifier.widthIn(max = 960.dp))
                 .fillMaxSize().then(if (selectedTab == null && !inPlayer) Modifier.navigationBarsPadding() else Modifier),
-            enterTransition = { fadeIn(tween(180)) },
-            exitTransition = { fadeOut(tween(160)) },
-            popEnterTransition = { fadeIn(tween(180)) },
-            popExitTransition = { fadeOut(tween(160)) },
+            enterTransition = {
+                if (initialState.destination.route in tabRoutes && targetState.destination.route in tabRoutes) EnterTransition.None
+                else fadeIn(tween(180))
+            },
+            exitTransition = {
+                if (initialState.destination.route in tabRoutes && targetState.destination.route in tabRoutes) ExitTransition.None
+                else fadeOut(tween(160))
+            },
+            popEnterTransition = {
+                if (initialState.destination.route in tabRoutes && targetState.destination.route in tabRoutes) EnterTransition.None
+                else fadeIn(tween(180))
+            },
+            popExitTransition = {
+                if (initialState.destination.route in tabRoutes && targetState.destination.route in tabRoutes) ExitTransition.None
+                else fadeOut(tween(160))
+            },
         ) {
             composable("onboarding") {
-                OnboardingScreen { apiKey, baseUrl ->
+                OnboardingScreen { apiKey, baseUrl, tastes ->
                     container.settings.apiKey = apiKey
                     container.settings.apiBaseUrl = baseUrl
+                    container.settings.tastes = tastes
                     container.settings.onboardingDone = true
                     nav.navigate("home") {
                         popUpTo("onboarding") { inclusive = true }
@@ -166,7 +182,7 @@ fun CineFrameRoot() {
 
             composable("home") {
                 val vm = viewModel<HomeViewModel>(
-                    factory = viewModelFactory<HomeViewModel> { HomeViewModel(it.catalog, it.library) }
+                    factory = viewModelFactory<HomeViewModel> { HomeViewModel(it.catalog, it.library, it.settings) }
                 )
                 val state by vm.state.collectAsStateWithLifecycle()
                 HomeScreen(
@@ -278,6 +294,10 @@ fun CineFrameRoot() {
                     onAutoplayChange = vm::setAutoplayNext,
                     onOpenLab = { nav.navigate("lab") { launchSingleTop = true } },
                     onClearLibrary = vm::clearLibrary,
+                    onExportBackup = vm::exportBackup,
+                    onRestoreBackup = vm::restoreBackup,
+                    onBackupSaved = vm::backupSaved,
+                    onBackupFailed = vm::backupFailed,
                 )
             }
 
@@ -418,6 +438,9 @@ fun CineFrameRoot() {
                     onOpenProviderSheet = vm::openProviderSheet,
                     onCloseProviderSheet = vm::closeProviderSheet,
                     onSwitchProvider = vm::switchProvider,
+                    onSelectAudio = vm::selectAudio,
+                    onSelectSubtitle = vm::selectSubtitle,
+                    onPlayTrack = vm::playServer,
                     onRunDiagnostics = vm::runDiagnostics,
                     onTestTitle = {
                         vm.pauseForLab()

@@ -29,6 +29,21 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean(KEY_AUTOPLAY_NEXT, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTOPLAY_NEXT, value).apply()
 
+    /** Audio track requested from servers that accept one. Persisted app-wide. */
+    var audioTrack: AudioTrack
+        get() = AudioTrack.fromKey(prefs.getString(KEY_AUDIO_TRACK, null))
+        set(value) = prefs.edit().putString(KEY_AUDIO_TRACK, value.key).apply()
+
+    /** Subtitle language hint for embeds that accept one. */
+    var subtitleTrack: SubtitleTrack
+        get() = SubtitleTrack.fromKey(prefs.getString(KEY_SUBTITLE_TRACK, null))
+        set(value) = prefs.edit().putString(KEY_SUBTITLE_TRACK, value.key).apply()
+
+    /** Taste keys chosen on onboarding; drives the For you shelf. */
+    var tastes: Set<String>
+        get() = prefs.getString(KEY_TASTES, "").orEmpty().split(',').filter { it.isNotBlank() }.toSet()
+        set(value) = prefs.edit().putString(KEY_TASTES, value.joinToString(",")).apply()
+
     var onboardingDone: Boolean
         get() = prefs.getBoolean(KEY_ONBOARDED, false)
         set(value) = prefs.edit().putBoolean(KEY_ONBOARDED, value).apply()
@@ -50,6 +65,9 @@ class SettingsStore(context: Context) {
         const val KEY_API_BASE = "tmdb_api_base"
         const val KEY_DATA_SAVER = "data_saver"
         const val KEY_AUTOPLAY_NEXT = "autoplay_next"
+        const val KEY_AUDIO_TRACK = "audio_track"
+        const val KEY_SUBTITLE_TRACK = "subtitle_track"
+        const val KEY_TASTES = "tastes"
         const val KEY_ONBOARDED = "onboarded"
         const val KEY_NOTIF_ASKED = "notif_asked"
     }

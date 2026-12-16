@@ -18,6 +18,7 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +37,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -43,6 +46,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -91,12 +95,14 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.cineframe.app.data.AudioTrack
 import com.cineframe.app.data.PLAYBACK_PROBE_JS
 import com.cineframe.app.data.ProbeResult
 import com.cineframe.app.data.ProviderLab
 import com.cineframe.app.data.ProviderStat
 import com.cineframe.app.data.Providers
 import com.cineframe.app.data.StreamProvider
+import com.cineframe.app.data.SubtitleTrack
 import com.cineframe.app.ui.components.FrameMark
 import com.cineframe.app.ui.theme.Accent
 import com.cineframe.app.ui.theme.CanvasColor
@@ -115,6 +121,9 @@ import com.cineframe.app.ui.theme.SurfaceHigh
 import com.cineframe.app.ui.theme.TextMuted
 import com.cineframe.app.ui.theme.TextPrimary
 
+/** Rows shown per track column; the full ranked list stays below it. */
+private const val COLUMN_LIMIT = 8
+
 @OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -132,6 +141,9 @@ fun PlayerScreen(
     onOpenProviderSheet: () -> Unit,
     onCloseProviderSheet: () -> Unit,
     onSwitchProvider: (String) -> Unit,
+    onSelectAudio: (AudioTrack) -> Unit,
+    onSelectSubtitle: (SubtitleTrack) -> Unit,
+    onPlayTrack: (String, AudioTrack) -> Unit,
     onRunDiagnostics: () -> Unit,
     onTestTitle: () -> Unit,
     onNextEpisode: () -> Unit,
@@ -479,6 +491,9 @@ fun PlayerScreen(
                 PlayerSheet(
                     state = state,
                     onSwitchProvider = onSwitchProvider,
+                    onSelectAudio = onSelectAudio,
+                    onSelectSubtitle = onSelectSubtitle,
+                    onPlayTrack = onPlayTrack,
                     onRunDiagnostics = onRunDiagnostics,
                     onTestTitle = onTestTitle,
                     onNextEpisode = onNextEpisode,
@@ -536,6 +551,9 @@ private fun TopBar(
 private fun PlayerSheet(
     state: PlayerState,
     onSwitchProvider: (String) -> Unit,
+    onSelectAudio: (AudioTrack) -> Unit,
+    onSelectSubtitle: (SubtitleTrack) -> Unit,
+    onPlayTrack: (String, AudioTrack) -> Unit,
     onRunDiagnostics: () -> Unit,
     onTestTitle: () -> Unit,
     onNextEpisode: () -> Unit,
@@ -581,6 +599,95 @@ private fun PlayerSheet(
             }
         }
 
+        Spacer(Modifier.height(18.dp))
+        Text("Audio", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AudioTrack.entries.forEach { track ->
+                val selected = state.audio == track
+                Box(
+                    Modifier
+                        .clip(PillShape)
+                        .background(if (selected) Accent else SurfaceHigh)
+                        .selectable(selected, role = Role.RadioButton) { onSelectAudio(track) }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        track.shortLabel,
+                        color = if (selected) Enamel else TextPrimary,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            if (state.audio == AudioTrack.EnglishDub)
+                "Dubs switch tracks on ${Providers.audioProviders.joinToString { it.label }}. Every other server keeps the original audio."
+            else "Every server plays the original audio. Pick the dub to reach servers that can change tracks.",
+            style = MaterialTheme.typography.labelMedium,
+            color = TextMuted,
+        )
+
+        Spacer(Modifier.height(14.dp))
+        Text("Subtitles", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(6.dp))
+        LazyRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(SubtitleTrack.entries, key = { it.key }) { track ->
+                val selected = state.subtitle == track
+                Box(
+                    Modifier
+                        .clip(PillShape)
+                        .background(if (selected) Accent else SurfaceHigh)
+                        .selectable(selected, role = Role.RadioButton) { onSelectSubtitle(track) }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        track.label,
+                        color = if (selected) Enamel else TextPrimary,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Language hints reach ${Providers.subtitleProviders.joinToString { it.label }}. Other players show their own subtitle menu.",
+            style = MaterialTheme.typography.labelMedium,
+            color = TextMuted,
+        )
+
+        Spacer(Modifier.height(16.dp))
+        Text("Servers by track", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "Sub plays the original audio. Dub switches the track, so its column only lists servers that accept it.",
+            style = MaterialTheme.typography.labelMedium,
+            color = TextMuted,
+        )
+        Spacer(Modifier.height(8.dp))
+        val providerById = remember { Providers.catalog.associateBy { it.id } }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val subServers = remember(state.subServers) { state.subServers.mapNotNull(providerById::get) }
+            val dubServers = remember(state.dubServers) { state.dubServers.mapNotNull(providerById::get) }
+            TrackColumn(
+                title = "Sub servers",
+                providers = subServers.take(COLUMN_LIMIT),
+                extra = (subServers.size - COLUMN_LIMIT).coerceAtLeast(0),
+                selected = state.provider.takeIf { state.audio == AudioTrack.Original },
+                onPick = { onPlayTrack(it, AudioTrack.Original) },
+                modifier = Modifier.weight(1f),
+            )
+            TrackColumn(
+                title = "Dub servers",
+                providers = dubServers.take(COLUMN_LIMIT),
+                extra = (dubServers.size - COLUMN_LIMIT).coerceAtLeast(0),
+                selected = state.provider.takeIf { state.audio == AudioTrack.EnglishDub },
+                onPick = { onPlayTrack(it, AudioTrack.EnglishDub) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+
         val ordered = remember(state.ranking) {
             val byId = Providers.catalog.associateBy { it.id }
             val ids = state.ranking.ifEmpty { Providers.defaultOrder }
@@ -599,7 +706,9 @@ private fun PlayerSheet(
             }
         }
         Text(
-            "Tried in this order for this title on this device. Speed is measured only after decoded video starts.",
+            if (state.audio == AudioTrack.EnglishDub)
+                "Dub is on, so only servers that can change the audio track are listed. Speed is measured only after decoded video starts."
+            else "Tried in this order for this title on this device. Speed is measured only after decoded video starts.",
             style = MaterialTheme.typography.labelMedium,
             color = TextMuted,
         )
@@ -695,6 +804,51 @@ private fun PlayerSheet(
                 color = TextMuted.copy(alpha = 0.8f),
             )
         }
+    }
+}
+
+@Composable
+private fun TrackColumn(
+    title: String,
+    providers: List<StreamProvider>,
+    extra: Int,
+    selected: String?,
+    onPick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.clip(SoftShape).border(1.dp, Hairline, SoftShape).padding(vertical = 8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = TextPrimary, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+            Text("${providers.size + extra}", color = TextMuted, style = MaterialTheme.typography.labelMedium)
+        }
+        Spacer(Modifier.height(4.dp))
+        providers.forEach { provider ->
+            val isSelected = provider.id == selected
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(if (isSelected) Accent else Color.Transparent)
+                    .selectable(isSelected, role = Role.RadioButton) { onPick(provider.id) }
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    provider.label,
+                    color = if (isSelected) Enamel else TextPrimary,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (isSelected) Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(14.dp), tint = Enamel)
+            }
+        }
+        if (extra > 0) Text(
+            "+$extra more below",
+            color = TextMuted,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
     }
 }
 

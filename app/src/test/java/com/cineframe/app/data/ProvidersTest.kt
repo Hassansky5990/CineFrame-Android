@@ -50,10 +50,10 @@ class ProvidersTest {
     }
 
     @Test
-    fun `the playback catalog contains 25 distinct providers`() {
+    fun `the playback catalog contains 27 distinct providers`() {
         val catalog = Providers.catalog
-        assertEquals(25, catalog.size)
-        assertEquals(25, catalog.map { it.id }.distinct().size)
+        assertEquals(27, catalog.size)
+        assertEquals(27, catalog.map { it.id }.distinct().size)
         catalog.forEach { provider ->
             assertTrue(provider.build(movie, 1, 1, 0).startsWith("https://"))
             assertTrue(provider.build(show, 2, 5, 0).startsWith("https://"))
@@ -83,6 +83,57 @@ class ProvidersTest {
         )
     }
 
+    @Test
+    fun `a dub request reaches the audio capable embed`() {
+        val anime = movie.copy(id = 129, genreIds = listOf(16), originalLanguage = "ja")
+        assertEquals(
+            "https://api.aniflow.cc/embed/movie/129/audio=%22english%22",
+            Providers.build("aniflow", anime, 1, 1, 0, AudioTrack.EnglishDub),
+        )
+        // An embed without an audio parameter ignores the request instead of corrupting the url.
+        assertEquals("https://vixsrc.to/movie/550", Providers.build("vixsrc", movie, 1, 1, 0, AudioTrack.EnglishDub))
+    }
+
+    @Test
+    fun `the original track follows the title language`() {
+        val anime = movie.copy(id = 129, genreIds = listOf(16), originalLanguage = "ja")
+        val french = movie.copy(originalLanguage = "fr")
+        assertTrue(Providers.build("aniflow", anime, 1, 1, 0, AudioTrack.Original).contains("japanese"))
+        assertTrue(Providers.build("aniflow", french, 1, 1, 0, AudioTrack.Original).contains("english"))
+    }
+
+    @Test
+    fun `subtitle hints are only sent to embeds that accept them`() {
+        assertEquals(
+            "https://vidsrc.to/embed/movie/550?ds_lang=en",
+            Providers.build("vidsrcto", movie, 1, 1, 0, subtitle = SubtitleTrack.English),
+        )
+        assertEquals(
+            "https://vidsrc.sh/embed/movie/550?autoplay=1&ds_lang=ar",
+            Providers.build("vidsrcsh", movie, 1, 1, 0, subtitle = SubtitleTrack.Arabic),
+        )
+        // Auto sends nothing, and unsupported embeds keep their plain url.
+        assertEquals("https://vidsrc.to/embed/movie/550", Providers.build("vidsrcto", movie, 1, 1, 0))
+        assertEquals(
+            "https://vixsrc.to/movie/550",
+            Providers.build("vixsrc", movie, 1, 1, 0, subtitle = SubtitleTrack.English),
+        )
+    }
+
+    @Test
+    fun `only evidenced embeds advertise track support`() {
+        assertEquals(listOf("aniflow", "1337embed", "anikino"), Providers.audioProviders.map { it.id })
+        assertEquals(listOf("vidsrcto", "vidsrcsh"), Providers.subtitleProviders.map { it.id })
+    }
+
+    @Test
+    fun `dub requests only use audio capable servers`() {
+        val order = Providers.ordered({ ProviderStat() }, AudioTrack.EnglishDub).map { it.id }
+        assertEquals(listOf("aniflow", "1337embed", "anikino"), order)
+        // Original audio keeps the whole ladder.
+        assertEquals(27, Providers.ordered({ ProviderStat() }).size)
+    }
+
     @Test fun `best six are the leading catalog entries`() {
         assertEquals(
             listOf("cinesrc", "shuttletv", "vidora", "vidzee", "vixsrc", "vidlink"),
@@ -98,7 +149,7 @@ class ProvidersTest {
         val all = Providers.catalog.map { it.id }
         val featured = Providers.featured().map { it.id }
         val more = Providers.more().map { it.id }
-        assertEquals(25, all.size)
+        assertEquals(27, all.size)
         assertEquals(6, featured.size)
         assertEquals(0, featured.intersect(more.toSet()).size)
         assertEquals(all.toSet(), (featured + more).toSet())
@@ -108,7 +159,7 @@ class ProvidersTest {
     @Test fun `confirmed playback outranks an untried server and a recent failure is demoted`() {
         val stats = mapOf("vidlink" to ProviderStat(ok = 2, lastLatencyMs = 2000),
             "vidzee" to ProviderStat(ok = 5, consecutiveBad = 1, lastLatencyMs = 40))
-        val order = Providers.ordered { stats[it] ?: ProviderStat() }.map { it.id }
+        val order = Providers.ordered({ stats[it] ?: ProviderStat() }).map { it.id }
         assertEquals("vidlink", order.first())
         assertEquals("vidzee", order.last())
         assertEquals(Providers.defaultOrder.filter { it !in stats }, order.filter { it !in stats })
@@ -117,7 +168,7 @@ class ProvidersTest {
     @Test fun `an untried server is preferred to one with a slow playback start`() {
         val stats = mapOf("vidlink" to ProviderStat(ok = 1, lastLatencyMs = 5_000),
             "vidzee" to ProviderStat(ok = 3, lastLatencyMs = 5_001))
-        val order = Providers.ordered { stats[it] ?: ProviderStat() }.map { it.id }
+        val order = Providers.ordered({ stats[it] ?: ProviderStat() }).map { it.id }
         assertEquals("vidlink", order.first())
         assertEquals("vidzee", order.last())
     }
@@ -139,10 +190,10 @@ class ProvidersTest {
     @Test fun `CineSrc is offered for every title after confirmed playback`() {
         val animeFilm = movie.copy(id = 129, title = "Spirited Away", genreIds = listOf(16), originalLanguage = "ja")
         val animeSeries = show.copy(genreIds = listOf(16), originalLanguage = "ja")
-        assertEquals(25, Providers.catalog.size)
+        assertEquals(27, Providers.catalog.size)
         assertEquals("cinesrc", Providers.defaultOrder.first())
         assertEquals("cinesrc", Providers.byId("cinesrc").id)
-        assertEquals("cinesrc", Providers.ordered { ProviderStat() }.first().id)
+        assertEquals("cinesrc", Providers.ordered({ ProviderStat() }).first().id)
         for (item in listOf(movie, show, animeFilm, animeSeries)) {
             assertTrue(Providers.build("cinesrc", item, 1, 1, 0).startsWith("https://cinesrc.st/embed/"))
         }
@@ -156,13 +207,13 @@ class ProvidersTest {
     }
 
     @Test fun `CineSrc yields to healthier choices on this device`() {
-        val rank = Providers.ordered { id ->
+        val rank = Providers.ordered({ id ->
             when (id) {
                 "cinesrc" -> ProviderStat(consecutiveBad = 1)
                 "vixsrc" -> ProviderStat(ok = 1, lastLatencyMs = 2_700)
                 else -> ProviderStat()
             }
-        }
+        })
         assertEquals("vixsrc", rank.first().id)
         assertEquals("cinesrc", rank.last().id)
     }

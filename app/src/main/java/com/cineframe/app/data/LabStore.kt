@@ -36,6 +36,14 @@ class LabStore(context: Context) {
     internal fun refresh() {
         _reports.value = load()
     }
+
+    /** Raw report JSON, included in the library backup. */
+    internal fun backupJson(): String = prefs.getString(KEY, "{}") ?: "{}"
+
+    internal fun restore(json: String) {
+        prefs.edit().putString(KEY, json).apply()
+        refresh()
+    }
     private fun load(): List<LabReport> = runCatching {
         val root = JSONObject(prefs.getString(KEY, "{}") ?: "{}")
         root.keys().asSequence().mapNotNull { key ->

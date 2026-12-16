@@ -2,10 +2,13 @@ package com.cineframe.app.ui.settings
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,8 +29,10 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -37,6 +42,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
@@ -83,16 +89,42 @@ fun SettingsScreen(
     onAutoplayChange: (Boolean) -> Unit,
     onOpenLab: () -> Unit,
     onClearLibrary: () -> Unit,
+    onExportBackup: () -> String,
+    onRestoreBackup: (String) -> Unit,
+    onBackupSaved: () -> Unit,
+    onBackupFailed: () -> Unit,
 ) {
     val context = LocalContext.current
     var revealKey by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
+    var pendingRestore by remember { mutableStateOf<String?>(null) }
     val coroutineScope = rememberCoroutineScope()
     var cacheText by remember { mutableStateOf<String?>(null) }
     var clearingCache by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         cacheText = withContext(Dispatchers.IO) {
             runCatching { coil.Coil.imageLoader(context).diskCache?.size?.let { formatCacheBytes(it) } }.getOrNull() ?: "Unavailable"
+        }
+    }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            val text = onExportBackup()
+            val saved = withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } }
+                    .getOrNull() != null
+            }
+            if (saved) onBackupSaved() else onBackupFailed()
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }
+                    .getOrNull()
+            }
+            if (text != null) pendingRestore = text else onBackupFailed()
         }
     }
 
@@ -225,6 +257,20 @@ fun SettingsScreen(
                 color = TextMuted,
                 style = MaterialTheme.typography.labelMedium,
             )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { exportLauncher.launch("cineframe-backup.json") }) {
+                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Text("Back up", Modifier.padding(start = 5.dp))
+                }
+                OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) }) {
+                    Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Text("Restore", Modifier.padding(start = 5.dp))
+                }
+            }
+            state.backupMessage?.let { message ->
+                Text(message, color = Plum, style = MaterialTheme.typography.labelMedium)
+            }
             Spacer(Modifier.height(12.dp))
             HorizontalDivider(color = Hairline, modifier = Modifier.padding(vertical = 4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -294,6 +340,29 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { confirmClear = false }) { Text("Cancel", color = TextMuted) }
+            },
+        )
+    }
+
+    pendingRestore?.let { text ->
+        AlertDialog(
+            onDismissRequest = { pendingRestore = null },
+            containerColor = Enamel,
+            title = { Text("Restore this backup?", color = TextPrimary) },
+            text = {
+                Text(
+                    "Your current watchlist, viewing history, ratings, server health, server lab results and tastes are replaced by the backup.",
+                    color = TextMuted,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onRestoreBackup(text)
+                    pendingRestore = null
+                }) { Text("Restore", color = Plum) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRestore = null }) { Text("Cancel", color = TextMuted) }
             },
         )
     }

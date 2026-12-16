@@ -45,12 +45,13 @@ internal suspend fun loadShelves(
     } }
 }
 
-class HomeViewModel(private val catalog: CatalogRepository, private val library: LibraryStore) : ViewModel() {
+class HomeViewModel(private val catalog: CatalogRepository, private val library: LibraryStore,
+    private val settings: SettingsStore) : ViewModel() {
     private val _state = MutableStateFlow(HomeState())
     val state: StateFlow<HomeState> = _state
     private var fetchJob: Job? = null
     private var historyJob: Job? = null
-    private val sections = linkedMapOf("trending" to "Trending this week", "movie" to "Popular films",
+    private val sections = linkedMapOf("foryou" to "For you", "trending" to "Trending this week", "movie" to "Popular films",
         "tv" to "Popular series", "anime" to "Anime", "top_movie" to "Top rated films", "top_tv" to "Top rated series")
 
     init {
@@ -75,16 +76,23 @@ class HomeViewModel(private val catalog: CatalogRepository, private val library:
         fetchJob = viewModelScope.launch(if (fresh) FreshCatalog() else EmptyCoroutineContext) {
             var error: String? = null
             var received = false
-            loadShelves(mapOf(
-                "trending" to { catalog.trending() }, "movie" to { catalog.popularMovies() },
-                "tv" to { catalog.popularTv() }, "anime" to { catalog.anime() },
-                "top_movie" to { catalog.topRatedMovies() }, "top_tv" to { catalog.topRatedTv() },
-            ), onShelf = { route, items ->
+            val tastes = Tastes.byKeys(settings.tastes)
+            val sources = buildMap<String, suspend () -> List<MediaItem>> {
+                if (tastes.isNotEmpty()) put("foryou") { forYou(tastes) }
+                put("trending") { catalog.trending() }
+                put("movie") { catalog.popularMovies() }
+                put("tv") { catalog.popularTv() }
+                put("anime") { catalog.anime() }
+                put("top_movie") { catalog.topRatedMovies() }
+                put("top_tv") { catalog.topRatedTv() }
+            }
+            loadShelves(sources, onShelf = { route, items ->
                 if (items.isNotEmpty()) {
                     byRoute[route] = Shelf(sections.getValue(route), items, route)
                     val shelves = sections.keys.mapNotNull(byRoute::get)
                     // Keep a cover still while the viewer reads it; later shelves fill in below.
-                    val cover = if (received) state.value.hero else items.filter { it.backdropPath != null }
+                    // For you arrives first sometimes but is a list, not a cover, so it never sets the hero.
+                    val cover = if (received || route == "foryou") state.value.hero else items.filter { it.backdropPath != null }
                         .take(5).ifEmpty { items.take(5) }
                     _state.update { it.copy(loading = false, shelves = shelves, hero = cover) }
                     received = true
@@ -97,6 +105,28 @@ class HomeViewModel(private val catalog: CatalogRepository, private val library:
                 historyJob = viewModelScope.launch { loadFromHistory() }
             }
         }
+    }
+
+    /**
+     * Blend up to four taste queries round-robin, so one prolific genre cannot
+     * fill the whole shelf. A failed query is skipped instead of failing the shelf.
+     */
+    private suspend fun forYou(tastes: List<Taste>): List<MediaItem> = coroutineScope {
+        val lists = tastes.take(4).map { taste ->
+            async {
+                try {
+                    catalog.discover(taste.mediaType, taste.genreId, originalLanguage = taste.originalLanguage)
+                } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
+            }
+        }.awaitAll().filter { it.isNotEmpty() }
+        buildList {
+            var rank = 0
+            while (lists.any { rank < it.size }) {
+                lists.forEach { list -> list.getOrNull(rank)?.let(::add) }
+                rank++
+                if (size >= 20) break
+            }
+        }.distinctBy { it.mediaType to it.id }.take(20)
     }
 
     private suspend fun loadFromHistory() {

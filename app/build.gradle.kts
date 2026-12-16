@@ -11,8 +11,8 @@ android {
         applicationId = "com.cineframe.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 4
+        versionName = "1.3.0"
 
         // Optional build-time key: put TMDB_API_KEY=... in local.properties or
         // pass -PTMDB_API_KEY=... The app also lets you paste a key at runtime.
