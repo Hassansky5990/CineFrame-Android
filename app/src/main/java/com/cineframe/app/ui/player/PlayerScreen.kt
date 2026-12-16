@@ -675,6 +675,7 @@ private fun PlayerSheet(
                 providers = subServers.take(COLUMN_LIMIT),
                 extra = (subServers.size - COLUMN_LIMIT).coerceAtLeast(0),
                 selected = state.provider.takeIf { state.audio == AudioTrack.Original },
+                statFor = { state.subSpeeds[it] },
                 onPick = { onPlayTrack(it, AudioTrack.Original) },
                 modifier = Modifier.weight(1f),
             )
@@ -683,6 +684,7 @@ private fun PlayerSheet(
                 providers = dubServers.take(COLUMN_LIMIT),
                 extra = (dubServers.size - COLUMN_LIMIT).coerceAtLeast(0),
                 selected = state.provider.takeIf { state.audio == AudioTrack.EnglishDub },
+                statFor = { state.dubSpeeds[it] },
                 onPick = { onPlayTrack(it, AudioTrack.EnglishDub) },
                 modifier = Modifier.weight(1f),
             )
@@ -813,6 +815,7 @@ private fun TrackColumn(
     providers: List<StreamProvider>,
     extra: Int,
     selected: String?,
+    statFor: (String) -> ProviderStat?,
     onPick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -840,6 +843,20 @@ private fun TrackColumn(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                val measured = statFor(provider.id)
+                    ?.takeIf { it.consecutiveBad == 0 && it.ok > 0 && it.lastLatencyMs > 0 }?.lastLatencyMs
+                if (measured != null) {
+                    Text(
+                        ProviderLab.formatLatency(measured),
+                        color = when {
+                            isSelected -> Enamel
+                            measured <= ProviderLab.FAST_MS -> Green
+                            else -> TextMuted
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                }
                 if (isSelected) Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(14.dp), tint = Enamel)
             }
         }

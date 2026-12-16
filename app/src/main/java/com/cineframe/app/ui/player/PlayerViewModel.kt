@@ -26,6 +26,8 @@ data class PlayerState(
     val subtitle: SubtitleTrack = SubtitleTrack.Auto,
     val subServers: List<String> = emptyList(),
     val dubServers: List<String> = emptyList(),
+    val subSpeeds: Map<String, ProviderStat> = emptyMap(),
+    val dubSpeeds: Map<String, ProviderStat> = emptyMap(),
 )
 
 class PlayerViewModel(private val catalog: CatalogRepository, private val library: LibraryStore,
@@ -329,6 +331,10 @@ class PlayerViewModel(private val catalog: CatalogRepository, private val librar
             speeds = speeds,
             subServers = order(AudioTrack.Original),
             dubServers = order(AudioTrack.EnglishDub),
+            // Each column ranks its own track, so its badges must read that
+            // track's measurements too.
+            subSpeeds = if (kind == null) emptyMap() else Providers.catalog.associate { it.id to library.stat(it.id, kind, AudioTrack.Original) },
+            dubSpeeds = if (kind == null) emptyMap() else Providers.catalog.associate { it.id to library.stat(it.id, kind, AudioTrack.EnglishDub) },
         ) }
     }
 

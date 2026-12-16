@@ -11,6 +11,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -119,49 +121,30 @@ fun HomeScreen(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FeatureTickets(media: List<MediaItem>, posterUrl: (String?) -> String?, backdropUrl: (String?) -> String?,
     onOpen: (MediaItem) -> Unit, onPlay: (MediaItem) -> Unit) {
-    val pager = rememberPagerState { media.size }
-    val scope = rememberCoroutineScope()
-    // Rotate the featured ticket every 10 s. A manual swipe cancels the
-    // pending delay, so the next move is always a full 10 s after the reader
-    // settles. The animation launches outside the flow collector; otherwise
-    // its own scroll state would cancel it mid-flight.
-    LaunchedEffect(pager, media.size) {
+    var index by remember(media) { mutableStateOf(0) }
+    // Exactly one card is shown, and it refreshes to the next title every
+    // 10 s. A crossfade keeps the swap calm; the effect restarts whenever
+    // the shelf reloads.
+    LaunchedEffect(media) {
         if (media.size <= 1) return@LaunchedEffect
-        snapshotFlow { pager.isScrollInProgress }.collectLatest { scrolling ->
-            if (scrolling) return@collectLatest
+        while (true) {
             delay(10_000)
-            scope.launch { pager.animateScrollToPage((pager.currentPage + 1) % media.size) }
+            index = (index + 1) % media.size
         }
     }
     Column {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Featured", Modifier.weight(1f).semantics { heading() }, color = TextPrimary, style = MaterialTheme.typography.titleLarge)
-            if (media.size > 1) FeatureNav(pager, media.size, scope)
         }
-        HorizontalPager(state = pager, key = { "${media[it].mediaType}-${media[it].id}" },
-            contentPadding = PaddingValues(horizontal = 16.dp), pageSpacing = 10.dp) { index ->
-            val item = media[index]
-            FeatureTicket(item, posterUrl(item.posterPath), backdropUrl(item.backdropPath), { onOpen(item) }, { onPlay(item) })
+        Crossfade(targetState = media.getOrNull(index % media.size.coerceAtLeast(1)),
+            animationSpec = tween(450)) { item ->
+            if (item != null) Box(Modifier.padding(horizontal = 16.dp)) {
+                FeatureTicket(item, posterUrl(item.posterPath), backdropUrl(item.backdropPath), { onOpen(item) }, { onPlay(item) })
+            }
         }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun FeatureNav(pager: PagerState, count: Int, scope: CoroutineScope) {
-    // Reading the page here keeps the pager and its tickets out of the
-    // recomposition that a page change would otherwise trigger.
-    val page = pager.currentPage
-    IconButton(onClick = { scope.launch { pager.animateScrollToPage((page + count - 1) % count) } }) {
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous feature", tint = Plum)
-    }
-    Text("${page + 1} of $count", color = TextMuted, style = MaterialTheme.typography.labelMedium)
-    IconButton(onClick = { scope.launch { pager.animateScrollToPage((page + 1) % count) } }) {
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Next feature", tint = Plum)
     }
 }
 
