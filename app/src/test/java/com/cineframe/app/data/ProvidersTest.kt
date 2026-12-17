@@ -50,10 +50,10 @@ class ProvidersTest {
     }
 
     @Test
-    fun `the playback catalog contains 27 distinct providers`() {
+    fun `the playback catalog contains 35 distinct providers`() {
         val catalog = Providers.catalog
-        assertEquals(27, catalog.size)
-        assertEquals(27, catalog.map { it.id }.distinct().size)
+        assertEquals(35, catalog.size)
+        assertEquals(35, catalog.map { it.id }.distinct().size)
         catalog.forEach { provider ->
             assertTrue(provider.build(movie, 1, 1, 0).startsWith("https://"))
             assertTrue(provider.build(show, 2, 5, 0).startsWith("https://"))
@@ -122,16 +122,22 @@ class ProvidersTest {
 
     @Test
     fun `only evidenced embeds advertise track support`() {
-        assertEquals(listOf("aniflow", "1337embed", "anikino"), Providers.audioProviders.map { it.id })
+        assertEquals(
+            listOf("aniflow", "1337embed", "anikino", "braflix", "vidsrcparty", "moviepire"),
+            Providers.audioProviders.map { it.id },
+        )
         assertEquals(listOf("vidsrcto", "vidsrcsh"), Providers.subtitleProviders.map { it.id })
     }
 
     @Test
     fun `dub requests only use audio capable servers`() {
         val order = Providers.ordered({ ProviderStat() }, AudioTrack.EnglishDub).map { it.id }
-        assertEquals(listOf("aniflow", "1337embed", "anikino"), order)
+        assertEquals(
+            listOf("aniflow", "1337embed", "anikino", "braflix", "vidsrcparty", "moviepire"),
+            order,
+        )
         // Original audio keeps the whole ladder.
-        assertEquals(27, Providers.ordered({ ProviderStat() }).size)
+        assertEquals(35, Providers.ordered({ ProviderStat() }).size)
     }
 
     @Test fun `best six are the leading catalog entries`() {
@@ -149,7 +155,7 @@ class ProvidersTest {
         val all = Providers.catalog.map { it.id }
         val featured = Providers.featured().map { it.id }
         val more = Providers.more().map { it.id }
-        assertEquals(27, all.size)
+        assertEquals(35, all.size)
         assertEquals(6, featured.size)
         assertEquals(0, featured.intersect(more.toSet()).size)
         assertEquals(all.toSet(), (featured + more).toSet())
@@ -190,7 +196,7 @@ class ProvidersTest {
     @Test fun `CineSrc is offered for every title after confirmed playback`() {
         val animeFilm = movie.copy(id = 129, title = "Spirited Away", genreIds = listOf(16), originalLanguage = "ja")
         val animeSeries = show.copy(genreIds = listOf(16), originalLanguage = "ja")
-        assertEquals(27, Providers.catalog.size)
+        assertEquals(35, Providers.catalog.size)
         assertEquals("cinesrc", Providers.defaultOrder.first())
         assertEquals("cinesrc", Providers.byId("cinesrc").id)
         assertEquals("cinesrc", Providers.ordered({ ProviderStat() }).first().id)

@@ -30,9 +30,9 @@ import com.cineframe.app.ui.theme.*
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun OnboardingScreen(onStart: (String, String, Set<String>) -> Unit) {
+fun OnboardingScreen(keyReady: Boolean, onStart: (String, String, Set<String>) -> Unit) {
     val context = LocalContext.current
-    var step by rememberSaveable { mutableIntStateOf(0) }
+    var step by rememberSaveable { mutableIntStateOf(if (keyReady) 1 else 0) }
     var apiKey by rememberSaveable { mutableStateOf("") }
     var baseUrl by rememberSaveable { mutableStateOf("") }
     var advanced by rememberSaveable { mutableStateOf(false) }
@@ -51,7 +51,11 @@ fun OnboardingScreen(onStart: (String, String, Set<String>) -> Unit) {
                 OutlinedTextField(apiKey, { apiKey = it }, Modifier.fillMaxWidth(), label = { Text("TMDB API key") },
                     shape = SoftShape, singleLine = true, visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-                TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.themoviedb.org/settings/api"))) }) {
+                TextButton(onClick = {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.themoviedb.org/settings/api")))
+                    }
+                }) {
                     Text("Get a key from TMDB"); Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.padding(start = 6.dp).size(16.dp))
                 }
                 HorizontalDivider(color = Hairline)
@@ -64,7 +68,7 @@ fun OnboardingScreen(onStart: (String, String, Set<String>) -> Unit) {
                 TextButton(onClick = { onStart("", "", emptySet()) }, modifier = Modifier.fillMaxWidth()) { Text("Skip for now") }
             } else {
                 Text("What do you like to watch?", color = Ink, style = MaterialTheme.typography.titleLarge)
-                Text("Pick a few. Home leads with a For you shelf built from them, and you can change this later.",
+                Text("Pick a few. Home leads with a For you shelf built from them.",
                     Modifier.padding(top = 6.dp, bottom = 14.dp), color = MutedInk, style = MaterialTheme.typography.bodyMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Tastes.options.forEach { taste ->
@@ -84,7 +88,7 @@ fun OnboardingScreen(onStart: (String, String, Set<String>) -> Unit) {
                     modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = PillShape) {
                     Text(if (chosen.isEmpty()) "Start without picks" else "Start watching")
                 }
-                TextButton(onClick = { step = 0 }, modifier = Modifier.fillMaxWidth()) { Text("Back") }
+                if (!keyReady) TextButton(onClick = { step = 0 }, modifier = Modifier.fillMaxWidth()) { Text("Back") }
             }
         }
     }

@@ -106,7 +106,6 @@ import com.cineframe.app.data.SubtitleTrack
 import com.cineframe.app.ui.components.FrameMark
 import com.cineframe.app.ui.theme.Accent
 import com.cineframe.app.ui.theme.CanvasColor
-import com.cineframe.app.ui.theme.Enamel
 import com.cineframe.app.ui.theme.Hairline
 import com.cineframe.app.ui.theme.Panel
 import com.cineframe.app.ui.theme.Petal
@@ -122,7 +121,7 @@ import com.cineframe.app.ui.theme.TextMuted
 import com.cineframe.app.ui.theme.TextPrimary
 
 /** Rows shown per track column; the full ranked list stays below it. */
-private const val COLUMN_LIMIT = 8
+private const val COLUMN_LIMIT = 5
 
 @OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled")
@@ -172,7 +171,7 @@ fun PlayerScreen(
         customCallback = null
     }
 
-    BackHandler {
+    BackHandler(enabled = !inPip) {
         when {
             customView != null -> exitFullscreen()
             state.providerSheetOpen -> onCloseProviderSheet()
@@ -614,7 +613,7 @@ private fun PlayerSheet(
                 ) {
                     Text(
                         track.shortLabel,
-                        color = if (selected) Enamel else TextPrimary,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary else TextPrimary,
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
@@ -644,7 +643,7 @@ private fun PlayerSheet(
                 ) {
                     Text(
                         track.label,
-                        color = if (selected) Enamel else TextPrimary,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary else TextPrimary,
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
@@ -837,7 +836,7 @@ private fun TrackColumn(
             ) {
                 Text(
                     provider.label,
-                    color = if (isSelected) Enamel else TextPrimary,
+                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else TextPrimary,
                     style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -849,7 +848,7 @@ private fun TrackColumn(
                     Text(
                         ProviderLab.formatLatency(measured),
                         color = when {
-                            isSelected -> Enamel
+                            isSelected -> MaterialTheme.colorScheme.onPrimary
                             measured <= ProviderLab.FAST_MS -> Green
                             else -> TextMuted
                         },
@@ -857,7 +856,8 @@ private fun TrackColumn(
                     )
                     Spacer(Modifier.width(4.dp))
                 }
-                if (isSelected) Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(14.dp), tint = Enamel)
+                if (isSelected) Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(14.dp),
+                    tint = MaterialTheme.colorScheme.onPrimary)
             }
         }
         if (extra > 0) Text(
@@ -895,7 +895,7 @@ private fun ProviderChoice(
                     Spacer(Modifier.width(7.dp))
                     Text(
                         "Fastest",
-                        color = Enamel,
+                        color = MaterialTheme.colorScheme.onPrimary,
                         style = MaterialTheme.typography.labelSmall,
                         modifier = Modifier
                             .clip(PillShape)

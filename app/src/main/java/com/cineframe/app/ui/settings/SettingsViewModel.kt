@@ -21,7 +21,8 @@ data class SettingsState(
     val watchlistCount: Int = 0,
     val historyCount: Int = 0,
     val advancedOpen: Boolean = false,
-    val savedFlash: Boolean = false,
+    val keySavedFlash: Boolean = false,
+    val baseSavedFlash: Boolean = false,
     val backupMessage: String? = null,
 )
 
@@ -53,24 +54,36 @@ class SettingsViewModel(
         }
     }
 
-    fun onApiKeyChange(value: String) = _state.update { it.copy(apiKey = value) }
-    fun onBaseUrlChange(value: String) = _state.update { it.copy(apiBaseUrl = value) }
+    private var keyFlashJob: Job? = null
+    private var baseFlashJob: Job? = null
+
+    fun onApiKeyChange(value: String) {
+        keyFlashJob?.cancel()
+        _state.update { it.copy(apiKey = value, keySavedFlash = false) }
+    }
+
+    fun onBaseUrlChange(value: String) {
+        baseFlashJob?.cancel()
+        _state.update { it.copy(apiBaseUrl = value, baseSavedFlash = false) }
+    }
 
     fun saveApiKey() {
         settings.apiKey = _state.value.apiKey
-        _state.update { it.copy(savedFlash = true, hasKey = settings.apiKey.isNotBlank()) }
-        viewModelScope.launch {
+        _state.update { it.copy(keySavedFlash = true, hasKey = settings.apiKey.isNotBlank()) }
+        keyFlashJob?.cancel()
+        keyFlashJob = viewModelScope.launch {
             kotlinx.coroutines.delay(1_500)
-            _state.update { it.copy(savedFlash = false) }
+            _state.update { it.copy(keySavedFlash = false) }
         }
     }
 
     fun saveBaseUrl() {
         settings.apiBaseUrl = _state.value.apiBaseUrl
-        _state.update { it.copy(savedFlash = true) }
-        viewModelScope.launch {
+        _state.update { it.copy(baseSavedFlash = true) }
+        baseFlashJob?.cancel()
+        baseFlashJob = viewModelScope.launch {
             kotlinx.coroutines.delay(1_500)
-            _state.update { it.copy(savedFlash = false) }
+            _state.update { it.copy(baseSavedFlash = false) }
         }
     }
 

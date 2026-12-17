@@ -116,9 +116,13 @@ object Providers {
     }
 
     /**
-     * The 25 routes exercised by the December browser benchmark, ranked by
-     * confirmed playback. CineSrc passed all four categories, so it is now a
-     * general provider rather than an anime-film specialist.
+     * All 35 routes: the 25 exercised by the December browser benchmark,
+     * 1337Embed and AniKino from the 1.3 catalog, plus eight embeds verified
+     * live in December 2026 (Braflix, VidSrc.party, MoviePire, BingeAPI,
+     * VidCore, MultiEmbed, VidSrc.ru and VidSrc.me). Braflix, VidSrc.party and
+     * MoviePire document an audio parameter, so they extend the dub ladder.
+     * Ranked by confirmed playback; CineSrc passed all four categories, so it
+     * is a general provider rather than an anime-film specialist.
      */
     val catalog: List<StreamProvider> = listOf(
         cineSrc,
@@ -255,6 +259,39 @@ object Providers {
         ) { item, s, e, _ ->
             "https://anikino.net/embed/anime/${item.id}/$e?season=$s"
         },
+        // Current embeds verified in December 2026. Braflix, VidSrc.party and
+        // MoviePire share a player engine that documents ?audio=dub.
+        dubAudio("braflix", "Braflix", "https://braflix.dev"),
+        dubAudio("vidsrcparty", "VidSrc.party", "https://vidsrc.party"),
+        dubAudio("moviepire", "MoviePire", "https://video.moviepire.co"),
+        StreamProvider("bingeapi", "BingeAPI") { item, s, e, _ ->
+            "https://bingeapi.st/embed/${mediaPath(item, s, e)}"
+        },
+        StreamProvider("vidcore", "VidCore") { item, s, e, _ ->
+            "https://vidcore.org/embed/${mediaPath(item, s, e)}"
+        },
+        StreamProvider("multiembed", "MultiEmbed") { item, s, e, _ ->
+            buildUrl("https://multiembed.mov/") {
+                append("video_id", "${item.id}")
+                append("tmdb", "1")
+                if (item.isTv) {
+                    append("s", "$s")
+                    append("e", "$e")
+                }
+            }
+        },
+        StreamProvider("vidsrcru", "VidSrc.ru") { item, s, e, _ ->
+            "https://vidsrc.ru/embed/${mediaPath(item, s, e)}"
+        },
+        StreamProvider("vidsrcme", "VidSrc.me") { item, s, e, _ ->
+            buildUrl("https://vidsrc.me/embed/${if (item.isTv) "tv" else "movie"}") {
+                append("tmdb", "${item.id}")
+                if (item.isTv) {
+                    append("season", "$s")
+                    append("episode", "$e")
+                }
+            }
+        },
     )
 
     /** The six entries shown first in the player sheet, best first. */
@@ -338,6 +375,17 @@ object Providers {
 
     private fun mediaPath(item: MediaItem, season: Int, episode: Int): String =
         if (item.isTv) "tv/${item.id}/$season/$episode" else "movie/${item.id}"
+
+    /** A movie/TV embed whose documented audio parameter is `audio=dub`. */
+    private fun dubAudio(id: String, label: String, base: String): StreamProvider = StreamProvider(
+        id = id,
+        label = label,
+        audioBuild = { item, s, e, _, audio ->
+            buildUrl("$base/embed/${mediaPath(item, s, e)}") {
+                if (audio == AudioTrack.EnglishDub) append("audio", "dub")
+            }
+        },
+    ) { item, s, e, _ -> "$base/embed/${mediaPath(item, s, e)}" }
 
     private fun mediaSlug(item: MediaItem, season: Int, episode: Int): String =
         if (item.isTv) "${item.id}-$season-$episode" else "${item.id}"

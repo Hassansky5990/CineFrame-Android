@@ -143,6 +143,73 @@ class ProviderLabTest {
     }
 
     @Test
+    fun `dub plans only test audio capable servers and include the requested track`() {
+        val movie = MediaItem(id = 550, mediaType = "movie", title = "Fight Club")
+        val show = MediaItem(id = 1396, mediaType = "tv", title = "Breaking Bad")
+        val film = LabTarget.title(movie, 1, 1, AudioTrack.EnglishDub)
+        val filmPlan = ProviderLab.plan(film)
+        assertEquals(listOf("aniflow", "1337embed", "braflix", "vidsrcparty", "moviepire"), filmPlan.map { it.provider.id })
+        assertEquals("https://api.aniflow.cc/embed/movie/550/audio=%22english%22", filmPlan[0].url)
+        assertTrue(filmPlan[1].url.contains("audio=dub"))
+
+        val series = LabTarget.title(show, 2, 5, AudioTrack.EnglishDub)
+        val seriesPlan = ProviderLab.plan(series)
+        assertEquals(listOf("aniflow", "1337embed", "anikino", "braflix", "vidsrcparty", "moviepire"),
+            seriesPlan.map { it.provider.id })
+        assertEquals("https://api.aniflow.cc/embed/tv/1396/2/5/audio=%22english%22", seriesPlan[0].url)
+        assertTrue(seriesPlan[1].url.contains("audio=dub"))
+        assertEquals("https://anikino.net/embed/anime/1396/5?season=2&audio=dub", seriesPlan[2].url)
+        assertTrue(seriesPlan.all { it.provider.supportsAudio })
+    }
+
+    @Test
+    fun `catalog plans account for the tv only provider`() {
+        assertEquals(34, ProviderLab.plan(LabCategory.Film).size)
+        assertEquals(35, ProviderLab.plan(LabCategory.Series).size)
+        assertEquals(34, ProviderLab.plan(LabCategory.AnimeFilm).size)
+        assertEquals(35, ProviderLab.plan(LabCategory.AnimeSeries).size)
+    }
+
+    @Test
+    fun `dub quick runs rank only audio capable servers for the item`() {
+        val stats = mapOf(
+            "aniflow" to ProviderStat(ok = 1, lastLatencyMs = 3_000),
+            "1337embed" to ProviderStat(ok = 1, lastLatencyMs = 1_500),
+            "anikino" to ProviderStat(ok = 1, lastLatencyMs = 2_000),
+            "cinesrc" to ProviderStat(ok = 1, lastLatencyMs = 100),
+        )
+        val series = LabTarget.of(LabCategory.Series).copy(audio = AudioTrack.EnglishDub)
+        val quick = ProviderLab.quickProvidersFor(series) { stats[it] ?: ProviderStat() }
+        assertEquals(6, quick.size)
+        assertEquals(listOf("1337embed", "anikino", "aniflow"), quick.take(3).map { it.id })
+        assertTrue(quick.all { it.supportsAudio })
+
+        val film = LabTarget.of(LabCategory.Film).copy(audio = AudioTrack.EnglishDub)
+        val filmQuick = ProviderLab.quickProvidersFor(film) { ProviderStat() }
+        assertEquals(listOf("aniflow", "1337embed", "braflix", "vidsrcparty", "moviepire"), filmQuick.map { it.id })
+    }
+
+    @Test
+    fun `original quick runs respect item applicability and measured speed`() {
+        val stats = mapOf(
+            "anikino" to ProviderStat(ok = 1, lastLatencyMs = 500),
+            "aniflow" to ProviderStat(ok = 1, lastLatencyMs = 700),
+        )
+        val series = ProviderLab.quickProvidersFor(LabTarget.of(LabCategory.Series)) {
+            stats[it] ?: ProviderStat()
+        }
+        assertEquals(6, series.size)
+        assertEquals(listOf("anikino", "aniflow"), series.take(2).map { it.id })
+
+        val film = ProviderLab.quickProvidersFor(LabTarget.of(LabCategory.Film)) {
+            stats[it] ?: ProviderStat()
+        }
+        assertEquals(6, film.size)
+        assertEquals("aniflow", film.first().id)
+        assertTrue(film.none { it.id == "anikino" })
+    }
+
+    @Test
     fun `a title target uses the player playback kind and a stable key`() {
         val animeFilm = LabTarget.title(MediaItem(id = 129, mediaType = "movie", title = "Spirited Away", genreIds = listOf(16)), 0, 0)
         assertEquals(PlaybackKind.AnimatedMovie, animeFilm.kind)

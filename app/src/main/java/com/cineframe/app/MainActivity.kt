@@ -23,7 +23,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val container = (application as CineFrameApplication).container
         container.incomingIntents.value = intent
-        maybeRequestNotificationPermission(container)
+        maybeRequestNotificationPermission()
         setContent {
             CineFrameTheme {
                 CompositionLocalProvider(LocalLifecycleOwner provides this) {
@@ -33,10 +33,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun maybeRequestNotificationPermission(container: AppContainer) {
+    internal fun maybeRequestNotificationPermission() {
         if (Build.VERSION.SDK_INT < 33) return
+        val container = (application as CineFrameApplication).container
         val settings = container.settings
-        if (!settings.isConfigured && !settings.onboardingDone) return
+        if (!settings.onboardingDone) return
         if (settings.notifAsked) return
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
         settings.notifAsked = true

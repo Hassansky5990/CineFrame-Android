@@ -1,6 +1,7 @@
 package com.cineframe.app.ui
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
@@ -56,6 +57,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import com.cineframe.app.CineFrameApplication
+import com.cineframe.app.MainActivity
+import com.cineframe.app.data.AudioTrack
 import com.cineframe.app.data.LabTarget
 import com.cineframe.app.data.MediaItem
 import com.cineframe.app.ui.browse.BrowseScreen
@@ -148,7 +151,7 @@ fun CineFrameRoot() {
             Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))), contentAlignment = Alignment.TopCenter) {
         NavHost(
             navController = nav,
-            startDestination = if (container.settings.isConfigured || container.settings.onboardingDone) "home" else "onboarding",
+            startDestination = if (container.settings.onboardingDone) "home" else "onboarding",
             modifier = Modifier.then(if (inPlayer) Modifier else Modifier.widthIn(max = 960.dp))
                 .fillMaxSize().then(if (selectedTab == null && !inPlayer) Modifier.navigationBarsPadding() else Modifier),
             enterTransition = {
@@ -169,11 +172,13 @@ fun CineFrameRoot() {
             },
         ) {
             composable("onboarding") {
-                OnboardingScreen { apiKey, baseUrl, tastes ->
-                    container.settings.apiKey = apiKey
-                    container.settings.apiBaseUrl = baseUrl
+                val activity = context.findMainActivity()
+                OnboardingScreen(keyReady = container.settings.isConfigured) { apiKey, baseUrl, tastes ->
+                    if (apiKey.isNotBlank()) container.settings.apiKey = apiKey
+                    if (baseUrl.isNotBlank()) container.settings.apiBaseUrl = baseUrl
                     container.settings.tastes = tastes
                     container.settings.onboardingDone = true
+                    activity?.maybeRequestNotificationPermission()
                     nav.navigate("home") {
                         popUpTo("onboarding") { inclusive = true }
                     }
@@ -302,7 +307,7 @@ fun CineFrameRoot() {
             }
 
             composable(
-                route = "lab?type={type}&id={id}&title={title}&season={season}&episode={episode}&genres={genres}",
+                route = "lab?type={type}&id={id}&title={title}&season={season}&episode={episode}&genres={genres}&audio={audio}",
                 arguments = listOf(
                     navArgument("type") { defaultValue = "" },
                     navArgument("id") { type = NavType.IntType; defaultValue = -1 },
@@ -310,6 +315,7 @@ fun CineFrameRoot() {
                     navArgument("season") { type = NavType.IntType; defaultValue = 1 },
                     navArgument("episode") { type = NavType.IntType; defaultValue = 1 },
                     navArgument("genres") { defaultValue = "" },
+                    navArgument("audio") { defaultValue = "" },
                 ),
             ) { entry ->
                 val type = entry.arguments?.getString("type").orEmpty()
@@ -317,6 +323,7 @@ fun CineFrameRoot() {
                 val title = entry.arguments?.getString("title").orEmpty()
                 val season = entry.arguments?.getInt("season") ?: 1
                 val episode = entry.arguments?.getInt("episode") ?: 1
+                val audio = AudioTrack.fromKey(entry.arguments?.getString("audio"))
                 val genres = remember(entry) {
                     entry.arguments?.getString("genres").orEmpty().split(',')
                         .mapNotNull { it.trim().toIntOrNull() }
@@ -331,6 +338,7 @@ fun CineFrameRoot() {
                         ),
                         season,
                         episode,
+                        audio,
                     )
                 } else null
                 val reports by container.lab.reports.collectAsStateWithLifecycle()
@@ -449,7 +457,8 @@ fun CineFrameRoot() {
                                 "lab?type=${item.mediaType}&id=${item.id}" +
                                     "&title=${Uri.encode(item.title)}" +
                                     "&season=${state.season}&episode=${state.episode}" +
-                                    "&genres=${item.genreIds.joinToString(",")}"
+                                    "&genres=${item.genreIds.joinToString(",")}" +
+                                    "&audio=${state.audio.key}"
                             ) { launchSingleTop = true }
                         }
                     },
@@ -489,6 +498,11 @@ private fun OfflineBanner() {
         }
     }
 }
+
+private fun Context.findMainActivity(): MainActivity? =
+    generateSequence<Context>(this) { (it as? ContextWrapper)?.baseContext }
+        .filterIsInstance<MainActivity>()
+        .firstOrNull()
 
 private fun openYouTube(context: Context, key: String) {
     val uri = Uri.parse("https://www.youtube.com/watch?v=$key")

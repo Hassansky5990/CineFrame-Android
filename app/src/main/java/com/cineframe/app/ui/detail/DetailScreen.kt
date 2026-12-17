@@ -54,7 +54,9 @@ fun DetailScreen(
                 val type = if (detail.item.isTv) "tv" else "movie"
                 val share = Intent(Intent.ACTION_SEND).setType("text/plain")
                     .putExtra(Intent.EXTRA_TEXT, "https://www.themoviedb.org/$type/${detail.item.id}")
-                context.startActivity(Intent.createChooser(share, "Share ${detail.item.title}"))
+                runCatching {
+                    context.startActivity(Intent.createChooser(share, "Share ${detail.item.title}"))
+                }
             }) { Icon(Icons.Rounded.Share, "Share", tint = Plum) }
         }
         if (detail == null) {

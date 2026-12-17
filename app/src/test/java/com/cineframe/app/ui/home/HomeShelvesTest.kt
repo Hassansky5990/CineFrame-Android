@@ -23,4 +23,16 @@ class HomeShelvesTest {
         assertEquals(listOf("fast", "slow"), routes)
         assertEquals(listOf("unavailable"), errors)
     }
+
+    @Test fun `first real shelf supplies featured art while for you never does`() {
+        val plain = MediaItem(1, "movie", "Plain")
+        val art1 = MediaItem(2, "movie", "Art one", backdropPath = "/one.jpg")
+        val art2 = MediaItem(3, "tv", "Art two", backdropPath = "/two.jpg")
+        assertTrue(pickCover(emptyList(), "foryou", listOf(art1)).isEmpty())
+        assertEquals(listOf(art1, art2), pickCover(emptyList(), "movie", listOf(plain, art1, art2)))
+        val existing = listOf(plain)
+        assertEquals(existing, pickCover(existing, "trending", listOf(art1)))
+        val plainOnly = (1..6).map { plain.copy(id = it) }
+        assertEquals(plainOnly.take(5), pickCover(emptyList(), "tv", plainOnly))
+    }
 }

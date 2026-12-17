@@ -156,8 +156,9 @@ class PlayerViewModel(private val catalog: CatalogRepository, private val librar
         if (s.audio == track) return
         settings.audioTrack = track
         _state.update { it.copy(audio = track) }
+        if (s.providerSheetOpen) openProviderSheet()
         val item = s.item ?: return
-        if (!track.isDistinctFor(item)) {
+        if (track == AudioTrack.EnglishDub && !track.isDistinctFor(item)) {
             showMessage("${item.title} is already in English. Other titles will use the dub.")
             return
         }

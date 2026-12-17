@@ -138,10 +138,10 @@ fun SettingsScreen(
     ) {
         ProgramHeader("Settings", onBack = onBack)
 
-        if (!state.hasKey) {
         Group("TMDB access") {
             Text(
-                "Enter your TMDB API key (v3) to load the catalog.",
+                if (state.hasKey) "Your catalog key is set. Paste another TMDB API key (v3) to replace it."
+                else "Enter your TMDB API key (v3) to load the catalog.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextMuted,
             )
@@ -171,9 +171,12 @@ fun SettingsScreen(
                 Button(
                     onClick = onSaveApiKey,
                     shape = PillShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Enamel),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Accent,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
                 ) {
-                    if (state.savedFlash) {
+                    if (state.keySavedFlash) {
                         Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.size(5.dp))
                         Text("Saved", fontWeight = FontWeight.Bold)
@@ -183,7 +186,9 @@ fun SettingsScreen(
                 }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.themoviedb.org/settings/api")))
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.themoviedb.org/settings/api")))
+                    }
                 }) {
                     Text("Get a key", color = TextMuted)
                     Spacer(Modifier.size(3.dp))
@@ -197,8 +202,8 @@ fun SettingsScreen(
                 baseUrl = state.apiBaseUrl,
                 onBaseUrlChange = onBaseUrlChange,
                 onSaveBaseUrl = onSaveBaseUrl,
+                savedFlash = state.baseSavedFlash,
             )
-        }
         }
 
         Group("Playback") {
@@ -375,6 +380,7 @@ private fun AdvancedSection(
     baseUrl: String,
     onBaseUrlChange: (String) -> Unit,
     onSaveBaseUrl: () -> Unit,
+    savedFlash: Boolean,
 ) {
     Column {
         Row(
@@ -415,7 +421,15 @@ private fun AdvancedSection(
                     colors = fieldColors(),
                 )
                 Spacer(Modifier.height(8.dp))
-                TextButton(onClick = onSaveBaseUrl) { Text("Save base URL", color = TextPrimary) }
+                TextButton(onClick = onSaveBaseUrl) {
+                    if (savedFlash) {
+                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(17.dp), tint = TextPrimary)
+                        Spacer(Modifier.size(5.dp))
+                        Text("Saved", color = TextPrimary)
+                    } else {
+                        Text("Save base URL", color = TextPrimary)
+                    }
+                }
             }
         }
     }

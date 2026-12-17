@@ -358,7 +358,9 @@ class LibraryStore(context: Context) {
         writer.execute {
             synchronized(writeLock) { pendingWrites.clear() }
             prefs.edit().apply {
-                BACKUP_KEYS.forEach { key -> if (root.has(key)) putString(key, root.optString(key)) }
+                BACKUP_KEYS.forEach { key ->
+                    if (root.has(key)) putString(key, root.optString(key)) else remove(key)
+                }
             }.apply()
             _watchlist.value = loadWatchlist()
             _history.value = loadHistory()

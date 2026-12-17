@@ -51,7 +51,7 @@ internal enum class LabCategory(
     }
 }
 
-/** Quick checks the six servers currently ranked first; full checks all 25. */
+/** Quick checks the top servers currently ranked for the target track; full checks every applicable server. */
 internal enum class LabScope(val key: String, val label: String) {
     Quick("quick", "Quick"),
     Full("full", "Full");
@@ -169,28 +169,33 @@ internal object ProviderLab {
         else -> LabOutcome.NoPlayback
     }
 
-    /** The quick run measures the six servers currently ranked first for this target. */
+    /** The quick run measures the top servers currently ranked first for this target track. */
     fun quickProviders(library: LibraryStore, target: LabTarget): List<StreamProvider> =
-        Providers.ordered({ id -> library.stat(id, target.kind) })
+        quickProvidersFor(target) { id -> library.stat(id, target.kind, target.audio) }
+
+    internal fun quickProvidersFor(target: LabTarget, stat: (String) -> ProviderStat): List<StreamProvider> =
+        Providers.ordered(stat, target.audio)
             .filter { it.appliesTo(target.item) }
             .take(QUICK_COUNT)
 
-    /** Build every route for one target, in the given order. */
+    /** Build every applicable route for one target, in the given order. Dub runs skip single-track servers. */
     fun plan(target: LabTarget, providers: List<StreamProvider> = Providers.catalog): List<LabProbe> =
-        providers.filter { it.appliesTo(target.item) }.map { provider ->
-            LabProbe(provider, Providers.build(provider.id, target.item, target.season, target.episode, 0, target.audio))
-        }
+        providers
+            .filter { it.appliesTo(target.item) && (target.audio == AudioTrack.Original || it.supportsAudio) }
+            .map { provider ->
+                LabProbe(provider, Providers.build(provider.id, target.item, target.season, target.episode, 0, target.audio))
+            }
 
-    /** Every catalog route is tested for a category, in the player's fallback order. */
+    /** Every applicable catalog route is tested for a category, in the player's fallback order. */
     fun plan(category: LabCategory): List<LabProbe> = plan(LabTarget.of(category))
 
     /**
      * Applied only after a complete run. Fast and slow results count as a
      * confirmed playback with its measured start time; anything else demotes
-     * the provider in the player's fallback order.
+     * the provider in the player's fallback order for the target's track.
      */
-    fun apply(target: LabTarget, results: List<LabResult>, library: LibraryStore, audio: AudioTrack = AudioTrack.Original) {
-        library.applyLabResults(target.kind, audio, results)
+    fun apply(target: LabTarget, results: List<LabResult>, library: LibraryStore) {
+        library.applyLabResults(target.kind, target.audio, results)
     }
 
     fun apply(report: LabReport, library: LibraryStore, audio: AudioTrack = AudioTrack.Original) {

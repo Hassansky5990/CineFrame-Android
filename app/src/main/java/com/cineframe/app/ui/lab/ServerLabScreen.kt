@@ -63,7 +63,6 @@ import com.cineframe.app.ui.components.ProgramHeader
 import com.cineframe.app.ui.theme.Accent
 import com.cineframe.app.ui.theme.CanvasColor
 import com.cineframe.app.ui.theme.CardShape
-import com.cineframe.app.ui.theme.Enamel
 import com.cineframe.app.ui.theme.Green
 import com.cineframe.app.ui.theme.Hairline
 import com.cineframe.app.ui.theme.Panel
@@ -134,7 +133,8 @@ internal fun ServerLabScreen(
                 Text(
                     "Each run opens a real player, one server at a time. A server counts only when decoded frames " +
                         "and the playhead both advance, not when its page merely loads. Quick checks the current top " +
-                        "six; full checks all 25. Results save when the run finishes and reorder that category.",
+                        "six; full checks every applicable server. Dub runs only test servers that can change tracks. " +
+                        "Results save when the run finishes and reorder that category.",
                     color = TextMuted,
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -146,7 +146,7 @@ internal fun ServerLabScreen(
                 Spacer(Modifier.height(12.dp))
             }
             if (!state.running && state.notice != null) {
-                state.notice?.let { Notice(it) }
+                Notice(state.notice)
                 Spacer(Modifier.height(12.dp))
             }
 
@@ -335,6 +335,8 @@ private fun TitleCard(
     onRun: (LabScope) -> Unit,
 ) {
     val board = state.board?.takeIf { it.key == target.key }
+    val fullCount = remember(target) { ProviderLab.plan(target).size }
+    val quickCount = minOf(ProviderLab.QUICK_COUNT, fullCount)
     Column(
         Modifier
             .fillMaxWidth()
@@ -346,7 +348,8 @@ private fun TitleCard(
         Text("This title", color = TextMuted, style = MaterialTheme.typography.labelMedium)
         Text(target.label, color = TextPrimary, style = MaterialTheme.typography.titleLarge)
         Text(
-            if (target.item.isTv) "Season ${target.season} · Episode ${target.episode}" else "Film",
+            (if (target.item.isTv) "Season ${target.season} · Episode ${target.episode}" else "Film") +
+                " · ${target.audio.label}",
             color = TextMuted,
             style = MaterialTheme.typography.labelMedium,
         )
@@ -362,12 +365,15 @@ private fun TitleCard(
                 onClick = { onRun(LabScope.Quick) },
                 enabled = enabled,
                 shape = PillShape,
-                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Enamel),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Accent,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
             ) {
-                Text("Quick · top 6", fontWeight = FontWeight.Bold)
+                Text("Quick · top $quickCount", fontWeight = FontWeight.Bold)
             }
             TextButton(onClick = { onRun(LabScope.Full) }, enabled = enabled) {
-                Text("Full · all 25", color = TextMuted)
+                Text("Full · all $fullCount", color = TextMuted)
             }
         }
         if (board != null) {
@@ -410,6 +416,8 @@ private fun CategoryCard(
     onRun: (LabScope) -> Unit,
 ) {
     var expanded by remember(category, report?.checkedAt) { mutableStateOf(false) }
+    val fullCount = remember(category) { ProviderLab.plan(category).size }
+    val quickCount = minOf(ProviderLab.QUICK_COUNT, fullCount)
     Column(
         Modifier
             .fillMaxWidth()
@@ -430,19 +438,22 @@ private fun CategoryCard(
                 onClick = { onRun(LabScope.Quick) },
                 enabled = enabled,
                 shape = PillShape,
-                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Enamel),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Accent,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
             ) {
                 Text(if (report == null) "Quick run" else "Quick again", fontWeight = FontWeight.Bold)
             }
             TextButton(onClick = { onRun(LabScope.Full) }, enabled = enabled) {
-                Text("Full · all ${Providers.catalog.size}", color = TextMuted)
+                Text("Full · all $fullCount", color = TextMuted)
             }
         }
         Spacer(Modifier.height(10.dp))
 
         if (report == null) {
             Text(
-                "Not tested yet. Quick checks the current top six; full checks all ${Providers.catalog.size}.",
+                "Not tested yet. Quick checks the current top $quickCount; full checks all $fullCount.",
                 color = TextMuted,
                 style = MaterialTheme.typography.bodyMedium,
             )

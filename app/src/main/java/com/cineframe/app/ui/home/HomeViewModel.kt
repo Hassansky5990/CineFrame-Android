@@ -32,6 +32,12 @@ data class HomeState(
     val newEpisodes: List<NewEpisodeItem> = emptyList(),
 )
 
+/** Pick the first real shelf as Featured art; For you is a list and never blocks the hero. */
+internal fun pickCover(current: List<MediaItem>, route: String, items: List<MediaItem>): List<MediaItem> {
+    if (current.isNotEmpty() || route == "foryou") return current
+    return items.filter { it.backdropPath != null }.take(5).ifEmpty { items.take(5) }
+}
+
 /** Publish each successful shelf immediately. A failed shelf cannot cancel its siblings. */
 internal suspend fun loadShelves(
     sources: Map<String, suspend () -> List<MediaItem>>,
@@ -72,11 +78,12 @@ class HomeViewModel(private val catalog: CatalogRepository, private val library:
         if (fetchJob?.isActive == true) return
         val old = state.value.shelves
         val byRoute = old.associateBy { it.route }.toMutableMap()
-        _state.update { it.copy(loading = old.isEmpty(), error = null) }
+        val tastes = Tastes.byKeys(settings.tastes)
+        if (tastes.isEmpty()) byRoute.remove("foryou")
+        _state.update { it.copy(loading = old.isEmpty(), error = null, shelves = sections.keys.mapNotNull(byRoute::get)) }
         fetchJob = viewModelScope.launch(if (fresh) FreshCatalog() else EmptyCoroutineContext) {
             var error: String? = null
             var received = false
-            val tastes = Tastes.byKeys(settings.tastes)
             val sources = buildMap<String, suspend () -> List<MediaItem>> {
                 if (tastes.isNotEmpty()) put("foryou") { forYou(tastes) }
                 put("trending") { catalog.trending() }
@@ -92,8 +99,7 @@ class HomeViewModel(private val catalog: CatalogRepository, private val library:
                     val shelves = sections.keys.mapNotNull(byRoute::get)
                     // Keep a cover still while the viewer reads it; later shelves fill in below.
                     // For you arrives first sometimes but is a list, not a cover, so it never sets the hero.
-                    val cover = if (received || route == "foryou") state.value.hero else items.filter { it.backdropPath != null }
-                        .take(5).ifEmpty { items.take(5) }
+                    val cover = pickCover(state.value.hero, route, items)
                     _state.update { it.copy(loading = false, shelves = shelves, hero = cover) }
                     received = true
                 }

@@ -85,6 +85,10 @@ internal class LabRunner(
         probes = ProviderLab.plan(target, providers)
         results = mutableListOf()
         index = 0
+        if (probes.isEmpty()) {
+            state = LabRunState(notice = "No server can play this audio track.")
+            return
+        }
         state = LabRunState(running = true, target = target, scope = scope, total = probes.size)
         ensureWebView(context)
         nextProbe()

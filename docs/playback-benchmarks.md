@@ -7,10 +7,16 @@ three seconds. The expected full-title duration has to match; a trailer, popup, 
 run. These browser runs are a snapshot from a hosted network, not a guarantee on Android
 or a particular ISP.
 
+The current app catalog has 35 routes: the 25 benchmarked below, 1337Embed and AniKino, and
+eight embeds verified live in December 2026 (Braflix, VidSrc.party, MoviePire, BingeAPI,
+VidCore, MultiEmbed, VidSrc.ru and VidSrc.me). The timings below are the historical
+original-track browser measurements for the 25 routes; the newer routes have not been part
+of a hosted benchmark run.
+
 ## 25-route benchmark, 14 December 2026
 
 The [25-route run](https://github.com/Hassansky5990/CineFrame-Android/actions/runs/49335070329)
-covered every route offered by the app: VidZee, VixSrc, VidLink, VidNest, VidSrc.to,
+covered the 25 routes offered by the app at the time: VidZee, VixSrc, VidLink, VidNest, VidSrc.to,
 VidSrc.su, EmbedHeaven, 2Embed.cc, VidRift, CineSrc, AutoEmbed, Nontongo, AniFlow, VidLux,
 Vidora, EmbedWave, PrimeSrc, VSEmbed, Videasy.ws, VidSrc.sh, Stellar, Vidy, ShuttleTV,
 StreamIMDb and Flixer. All 25 returned player HTML in the preflight. VidFast returned HTTP
@@ -41,26 +47,37 @@ series (7 fast trials out of 10).
 
 ### Default order in the app
 
-The picker ranks all 25 routes and keeps the current leaders inline, with the rest under
+The picker ranks the applicable catalog routes for the selected track—35 for series, 34 for
+films because AniKino is TV-only—and keeps the current leaders inline, with the rest under
 **More servers**. The published default order starts with CineSrc, ShuttleTV, Vidora, VidZee,
 VixSrc and VidLink. The first four are the routes above that reached confirmed advancing
 playback. VixSrc and VidLink are the two longest-running defaults; both loaded a video element
 in this run but did not advance from the hosted network, so they are listed as backups rather
-than confirmed results. On-device playback health reorders every route, so a phone can show a
-different order from this hosted run.
+than confirmed results. On-device playback health reorders routes per audio track, so a phone
+can show a different order from this hosted run.
+
+The sheet also splits choices into Sub and Dub columns, five leading routes each. Sub ranks the
+full ladder for the original audio. Dub is strict: it lists only the servers with an evidenced
+audio parameter—AniFlow, 1337Embed, AniKino (TV series only), Braflix, VidSrc.party and
+MoviePire—so a dub request is never sent to a page that cannot switch tracks.
 
 ### On-device server lab
 
 Settings → Server lab measures the same signal on the phone. A server counts only after
 decoded frames and the playhead both advance, not when its page loads. A quick run checks the
-current top six; a full run checks all 25, one at a time, with a 12-second limit per server.
-Fast, slow, no-playback and unreachable results are saved per category and change the
-player's order for films, series, anime series and anime films. The player sheet can launch
-the same check for the exact title that is playing; those ad-hoc results update provider
-health without replacing the saved category report.
+servers currently ranked first for the target track (up to six); a full run checks every
+applicable server, up to 35 one at a time with a 12-second limit per server. Dub runs test only
+the audio-capable servers and skip single-track routes. Fast, slow, no-playback and unreachable
+results update provider health for the target's audio track; category reports measure the
+original track and are saved per category, changing the player's order for films, series, anime
+series and anime films. The player sheet can launch the same check for the exact title and
+audio track that is playing; those ad-hoc results update provider health without replacing the
+saved category report.
 
 These lab runs are local evidence, not a rerun of the hosted benchmark. Network path, device
 codecs and provider region can all change the numbers.
+
+### Other routes in the 25-route run
 
 ShuttleTV came close in anime series (3.79 s on the first title, 5.15 s on the second) but
 was slow on anime films. Vidora had one fast series title before a 5.22 s second title and
