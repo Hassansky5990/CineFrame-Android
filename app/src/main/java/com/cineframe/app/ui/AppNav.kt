@@ -465,6 +465,7 @@ fun CineFrameRoot() {
                     onNextEpisode = vm::nextEpisode,
                     onPreviousEpisode = vm::previousEpisode,
                     onSaveProgress = vm::saveProgressNow,
+                    onSetSleepMinutes = vm::setSleepMinutes,
                 ) }
             }
         }

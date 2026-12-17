@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -40,6 +41,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
@@ -70,6 +72,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -148,6 +151,7 @@ fun PlayerScreen(
     onNextEpisode: () -> Unit,
     onPreviousEpisode: () -> Unit,
     onSaveProgress: () -> Unit,
+    onSetSleepMinutes: (Int) -> Unit,
 ) {
     val context = LocalContext.current
     val activity = remember(context) {
@@ -499,6 +503,7 @@ fun PlayerScreen(
                     onPreviousEpisode = onPreviousEpisode,
                     onRetry = onRetry,
                     onOpenExternal = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(state.url))) } },
+                    onSetSleepMinutes = onSetSleepMinutes,
                 )
             }
         }
@@ -559,6 +564,7 @@ private fun PlayerSheet(
     onPreviousEpisode: () -> Unit,
     onRetry: () -> Unit,
     onOpenExternal: () -> Unit,
+    onSetSleepMinutes: (Int) -> Unit,
 ) {
     Column(
         Modifier
@@ -655,6 +661,29 @@ private fun PlayerSheet(
             style = MaterialTheme.typography.labelMedium,
             color = TextMuted,
         )
+
+        Spacer(Modifier.height(14.dp))
+        Text("Sleep timer", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(6.dp))
+        val minutes = state.sleepMinutes
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(5, 15, 30, 60).forEach { m ->
+                val selected = minutes == m
+                Box(
+                    Modifier
+                        .clip(PillShape)
+                        .background(if (selected) Accent else SurfaceHigh)
+                        .selectable(selected, role = Role.RadioButton) { onSetSleepMinutes(m) }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text("${m}m", color = if (selected) MaterialTheme.colorScheme.onPrimary else TextPrimary,
+                        style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+        if (minutes > 0) {
+            Text("Stops playback in $minutes minutes", style = MaterialTheme.typography.labelMedium, color = TextMuted)
+        }
 
         Spacer(Modifier.height(16.dp))
         Text("Servers by track", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
@@ -824,40 +853,45 @@ private fun TrackColumn(
             Text("${providers.size + extra}", color = TextMuted, style = MaterialTheme.typography.labelMedium)
         }
         Spacer(Modifier.height(4.dp))
-        providers.forEach { provider ->
-            val isSelected = provider.id == selected
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .background(if (isSelected) Accent else Color.Transparent)
-                    .selectable(isSelected, role = Role.RadioButton) { onPick(provider.id) }
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    provider.label,
-                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else TextPrimary,
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+        LazyColumn(
+            Modifier.weight(1f),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+        ) {
+            items(providers, key = { it.id }) { provider ->
+                val isSelected = provider.id == selected
                 val measured = statFor(provider.id)
                     ?.takeIf { it.consecutiveBad == 0 && it.ok > 0 && it.lastLatencyMs > 0 }?.lastLatencyMs
-                if (measured != null) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(if (isSelected) Accent else Color.Transparent)
+                        .selectable(isSelected, role = Role.RadioButton) { onPick(provider.id) }
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
-                        ProviderLab.formatLatency(measured),
-                        color = when {
-                            isSelected -> MaterialTheme.colorScheme.onPrimary
-                            measured <= ProviderLab.FAST_MS -> Green
-                            else -> TextMuted
-                        },
-                        style = MaterialTheme.typography.labelSmall,
+                        provider.label,
+                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary else TextPrimary,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
-                    Spacer(Modifier.width(4.dp))
+                    if (measured != null) {
+                        Text(
+                            ProviderLab.formatLatency(measured),
+                            color = when {
+                                isSelected -> MaterialTheme.colorScheme.onPrimary
+                                measured <= ProviderLab.FAST_MS -> Green
+                                else -> TextMuted
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    if (isSelected) Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(14.dp),
+                        tint = MaterialTheme.colorScheme.onPrimary)
                 }
-                if (isSelected) Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(14.dp),
-                    tint = MaterialTheme.colorScheme.onPrimary)
             }
         }
         if (extra > 0) Text(

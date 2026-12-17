@@ -28,6 +28,7 @@ data class PlayerState(
     val dubServers: List<String> = emptyList(),
     val subSpeeds: Map<String, ProviderStat> = emptyMap(),
     val dubSpeeds: Map<String, ProviderStat> = emptyMap(),
+    val sleepMinutes: Int = 0,
 )
 
 class PlayerViewModel(private val catalog: CatalogRepository, private val library: LibraryStore,
@@ -42,6 +43,7 @@ class PlayerViewModel(private val catalog: CatalogRepository, private val librar
     private var checking: Job? = null
     private var starting: Job? = null
     private var messageJob: Job? = null
+    private var sleepTimer: Job? = null
     private var ready = false
     private var confirmed = false
     private var attemptStarted = 0L
@@ -97,6 +99,8 @@ class PlayerViewModel(private val catalog: CatalogRepository, private val librar
         val provider = Providers.catalog.firstOrNull { it.id == server } ?: return
         if (!online) { waitForConnection(); return }
         saveProgressNow()
+        sleepTimer?.cancel()
+        sleepTimer = null
         ready = false
         confirmed = false
         attemptStarted = SystemClock.elapsedRealtime()
@@ -105,13 +109,12 @@ class PlayerViewModel(private val catalog: CatalogRepository, private val librar
             url = Providers.build(server, item, s.season, s.episode, position, s.audio, s.subtitle), webLoading = true,
             offerNext = false, allFailed = false, error = null, waitingForNetwork = false) }
         watchdog?.cancel()
-        watchdog = viewModelScope.launch { delay(18_000); fail(attempt, "didn’t respond") }
+        watchdog = viewModelScope.launch { delay(18_000); fail(attempt, "didn't respond") }
     }
 
     fun onPageFinished(attempt: Int) {
         if (!round.accepts(attempt) || !state.value.webLoading || state.value.waitingForNetwork) return
         _state.update { it.copy(webLoading = false) }
-        watchdog?.cancel()
         // A cross-origin player can be working even when it doesn't expose a video heartbeat.
         if (!ready) watchdog = viewModelScope.launch {
             delay(15_000)
@@ -340,6 +343,22 @@ class PlayerViewModel(private val catalog: CatalogRepository, private val librar
     }
 
     fun closeProviderSheet() = _state.update { it.copy(providerSheetOpen = false) }
+
+    fun setSleepMinutes(minutes: Int) {
+        sleepTimer?.cancel()
+        sleepTimer = null
+        _state.update { it.copy(sleepMinutes = minutes) }
+        if (minutes > 0) {
+            sleepTimer = viewModelScope.launch {
+                delay(minutes.toLong() * 60_000)
+                _state.update { it.copy(sleepMinutes = 0) }
+                closeProviderSheet()
+                _state.update { it.copy(message = "Sleep timer — playback stopped.") }
+                messageJob?.cancel()
+                messageJob = viewModelScope.launch { delay(4_000); _state.update { it.copy(message = null) } }
+            }
+        }
+    }
 
     fun runDiagnostics() {
         val s = state.value

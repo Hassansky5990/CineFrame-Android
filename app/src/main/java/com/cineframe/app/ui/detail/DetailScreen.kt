@@ -136,7 +136,17 @@ fun DetailScreen(
                 Notes.Story -> item(key = "story") {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         detail.tagline?.takeIf(String::isNotBlank)?.let { Text(it, color = Plum, style = MaterialTheme.typography.displayMedium) }
-                        Text(item.overview.ifBlank { "There’s no synopsis for this title yet." }, color = Ink, style = MaterialTheme.typography.bodyLarge)
+                        var synopsisExpanded by rememberSaveable { mutableStateOf(false) }
+                        val synopsis = item.overview.ifBlank { "There's no synopsis for this title yet." }
+                        val showMore = synopsis.length > 220 && !synopsisExpanded
+                        Text(if (showMore) "${synopsis.take(220).trimEnd()}…" else synopsis,
+                            color = Ink, style = MaterialTheme.typography.bodyLarge,
+                            maxLines = if (showMore) 4 else Int.MAX_VALUE)
+                        if (showMore) {
+                            TextButton(onClick = { synopsisExpanded = true }) {
+                                Text("Show more", color = Plum, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             RatingPill(item.voteAverage)
                             Spacer(Modifier.weight(1f))
